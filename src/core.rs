@@ -38,6 +38,7 @@ pub struct EnvEntry {
     pub env_tag: String,
     pub size_bytes: u64,
     pub full_path: PathBuf,
+    pub env_keys: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -158,6 +159,11 @@ pub fn scan_env_files(root_dir: &Path, exclude_example: bool) -> Result<Vec<EnvE
         };
 
         let size_bytes = item.metadata().map(|m| m.len()).unwrap_or(0);
+        let env_keys = if size_bytes <= 512 * 1024 {
+            extract_env_keys(item.path())
+        } else {
+            Vec::new()
+        };
         entries.push(EnvEntry {
             relative_path: rel_posix,
             display_name,
@@ -165,6 +171,7 @@ pub fn scan_env_files(root_dir: &Path, exclude_example: bool) -> Result<Vec<EnvE
             env_tag: extract_env_tag(&file_name),
             size_bytes,
             full_path: item.path().to_path_buf(),
+            env_keys,
         });
     }
 
@@ -174,6 +181,40 @@ pub fn scan_env_files(root_dir: &Path, exclude_example: bool) -> Result<Vec<EnvE
             .cmp(&b.relative_path.to_lowercase())
     });
     Ok(entries)
+}
+
+/// Parses ONLY variable key names (left of `=`) for safe search indexing; values are never stored.
+pub fn extract_env_keys(path: &Path) -> Vec<String> {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let mut keys = BTreeSet::new();
+    for line in raw.lines().take(1000) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some((raw_key, _)) = trimmed.split_once('=') {
+            let clean = raw_key
+                .trim()
+                .strip_prefix("export ")
+                .unwrap_or(raw_key.trim())
+                .trim();
+            if !clean.is_empty() && !clean.contains(char::is_whitespace) {
+                keys.insert(clean.to_string());
+            }
+        }
+    }
+    keys.into_iter().collect()
+}
+
+pub fn find_matching_key<'a>(keys: &'a [String], query_lower: &str) -> Option<&'a str> {
+    if query_lower.is_empty() {
+        return None;
+    }
+    keys.iter()
+        .find(|k| k.to_ascii_lowercase().contains(query_lower))
+        .map(String::as_str)
 }
 
 pub fn format_bytes(bytes: u64) -> String {
@@ -693,6 +734,7 @@ mod tests {
                 env_tag: "base".into(),
                 size_bytes: 10,
                 full_path: PathBuf::from("api/.env"),
+                env_keys: vec!["PORT".into(), "DATABASE_URL".into()],
             },
             EnvEntry {
                 relative_path: "api/.env.example".into(),
@@ -701,6 +743,7 @@ mod tests {
                 env_tag: "example".into(),
                 size_bytes: 10,
                 full_path: PathBuf::from("api/.env.example"),
+                env_keys: vec!["PORT".into()],
             },
         ];
         let (env_all, repo_all) = build_pack_filter_chips(&sample, false);
@@ -804,6 +847,25 @@ mod tests {
 
         let unmasked = parse_peek_lines(&env_file, false);
         assert_eq!(unmasked[2].value, "sk_live_secret");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_extract_env_keys_and_safe_key_search() {
+        let root = temp_dir("key_search");
+        let env_file = root.join(".env");
+        fs::write(
+            &env_file,
+            "# Comment line\nexport STRIPE_SECRET=super_hidden_token\nPORT=8080\n",
+        )
+        .unwrap();
+
+        let keys = extract_env_keys(&env_file);
+        assert_eq!(keys, vec!["PORT".to_string(), "STRIPE_SECRET".to_string()]);
+        assert_eq!(find_matching_key(&keys, "stripe"), Some("STRIPE_SECRET"));
+        // Values must NEVER match safe key search
+        assert_eq!(find_matching_key(&keys, "super_hidden"), None);
+
         let _ = fs::remove_dir_all(&root);
     }
 }

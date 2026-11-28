@@ -60,6 +60,7 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
             size_label: format_bytes(e.size_bytes).into(),
             full_path: clean_display_path(&e.full_path).into(),
             dir_path: clean_parent_dir(&e.full_path).into(),
+            matched_key: "".into(),
             checked: true,
         })
         .collect();
@@ -260,6 +261,26 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_theme_mode(1);
         ui.set_active_screen(1);
         save_snapshot(&ui, &out_dir, "05_pack_light");
+
+        // Showcase safe key search match badge in Dark Mode
+        Theme::get(&ui).set_dark_mode(true);
+        ui.set_theme_mode(2);
+        ui.set_search_query("jwt".into());
+        ui.set_pack_items(ModelRc::new(VecModel::from(vec![PackItem {
+            relative_path: "apps/api/.env".into(),
+            display_name: ".env".into(),
+            repo_group: "apps".into(),
+            env_tag: "base".into(),
+            size_label: "163 B".into(),
+            full_path: clean_display_path(&pop_src.join("apps/api/.env")).into(),
+            dir_path: clean_parent_dir(&pop_src.join("apps/api/.env")).into(),
+            matched_key: "JWT_SECRET".into(),
+            checked: true,
+        }])));
+        ui.set_pack_selected_count(1);
+        ui.set_pack_summary_text("1 of 1 files selected".into());
+        save_snapshot(&ui, &out_dir, "10_pack_key_search_dark");
+        ui.set_search_query("".into());
 
         Theme::get(&ui).set_dark_mode(true);
         ui.set_theme_mode(2);

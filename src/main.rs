@@ -1,9 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use envori::core::{
-    build_pack_filter_chips, build_tree_lines, format_bytes, format_env_tag_label,
-    inspect_zip_for_restore, pack_env_files, parse_peek_lines, restore_env_files, scan_env_files,
-    DiffKind, EnvEntry, FilterChipSpec, RestoreEntry,
+    build_pack_filter_chips, build_tree_lines, find_matching_key, format_bytes,
+    format_env_tag_label, inspect_zip_for_restore, pack_env_files, parse_peek_lines,
+    restore_env_files, scan_env_files, DiffKind, EnvEntry, FilterChipSpec, RestoreEntry,
 };
 use envori::platform::{
     clean_display_path, clean_parent_dir, copy_file_to_clipboard, copy_text_to_clipboard,
@@ -277,9 +277,25 @@ fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
         if active_repo != "all" && entry.repo_group != active_repo {
             continue;
         }
-        if !query.is_empty() && !entry.relative_path.to_ascii_lowercase().contains(&query) {
+        let query_trim = query.trim();
+        let path_match = query_trim.is_empty()
+            || entry
+                .relative_path
+                .to_ascii_lowercase()
+                .contains(query_trim);
+        let key_match = if query_trim.is_empty() {
+            None
+        } else {
+            find_matching_key(&entry.env_keys, query_trim)
+        };
+        if !path_match && key_match.is_none() {
             continue;
         }
+        let matched_key = if !path_match {
+            key_match.unwrap_or("")
+        } else {
+            ""
+        };
         let checked = state.pack_checked.get(idx).copied().unwrap_or(true);
         if checked {
             selected_count += 1;
@@ -293,6 +309,7 @@ fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
             size_label: format_bytes(entry.size_bytes).into(),
             full_path: clean_display_path(&entry.full_path).into(),
             dir_path: clean_parent_dir(&entry.full_path).into(),
+            matched_key: matched_key.into(),
             checked,
         });
     }
