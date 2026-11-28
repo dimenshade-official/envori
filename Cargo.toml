@@ -1,0 +1,27 @@
+[package]
+name = "envori"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Pack and restore .env files across multi-repo projects while preserving exact folder paths."
+
+[dependencies]
+slint = { version = "1.19", features = ["backend-winit", "renderer-software", "accessibility", "unstable-winit-030"] }
+rfd = "0.15"
+zip = "9.9"
+walkdir = "2.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+time = { version = "0.3", features = ["formatting"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

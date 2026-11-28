@@ -1,0 +1,393 @@
+// Custom shadcn-inspired Slint components with pure vector Path icons and smooth animations.
+
+export global Theme {
+    in-out property <bool> dark-mode: true;
+
+    out property <color> bg: dark-mode ? #09090b : #ffffff;
+    out property <color> surface: dark-mode ? #111116 : #f8fafc;
+    out property <color> card: dark-mode ? #18181f : #f1f5f9;
+    out property <color> hover: dark-mode ? #22222c : #e2e8f0;
+    out property <color> border: dark-mode ? #272733 : #cbd5e1;
+    out property <color> border-strong: dark-mode ? #3f3f52 : #94a3b8;
+    out property <color> text: dark-mode ? #fafafa : #09090b;
+    out property <color> text-muted: dark-mode ? #d4d4d8 : #3f3f46;
+    out property <color> text-dim: dark-mode ? #b4b4bd : #3f3f46;
+    out property <color> code-bg: dark-mode ? #0c0c10 : #f8fafc;
+
+    out property <color> accent: dark-mode ? #818cf8 : #4338ca;
+    out property <color> accent-soft: dark-mode ? #1e1b4b : #eef2ff;
+    out property <color> accent-border: dark-mode ? #4f46e5 : #6366f1;
+    out property <color> btn-primary: #4338ca;
+    out property <color> btn-primary-hover: #4f46e5;
+
+    out property <color> success: dark-mode ? #34d399 : #047857;
+    out property <color> success-soft: dark-mode ? #064e3b : #ecfdf5;
+    out property <color> warning: dark-mode ? #fbbf24 : #b45309;
+    out property <color> warning-soft: dark-mode ? #451a03 : #fffbeb;
+    out property <color> shadow: dark-mode ? #00000080 : #0f172a18;
+}
+
+export component VecIcon inherits Path {
+    in property <color> icon-color: Theme.text-muted;
+    in property <length> stroke-w: 1.8px;
+    width: 16px;
+    height: 16px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: icon-color;
+    stroke-width: stroke-w;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+}
+
+export component EnvButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon-commands: "";
+    in property <bool> primary: false;
+    in property <bool> active: false;
+    in property <bool> compact: false;
+    callback clicked();
+
+    height: compact ? 30px : 38px;
+    horizontal-stretch: 0;
+    border-radius: compact ? 8px : 10px;
+    background: primary ? (ta.pressed ? #3730a3 : (ta.has-hover ? Theme.btn-primary-hover : Theme.btn-primary))
+              : active ? (ta.has-hover ? Theme.hover : Theme.card)
+              : (ta.has-hover ? Theme.hover : transparent);
+    border-width: primary ? 0px : 1px;
+    border-color: active ? Theme.border-strong : Theme.border;
+    drop-shadow-color: primary ? #4338ca44 : transparent;
+    drop-shadow-blur: primary ? 10px : 0px;
+    drop-shadow-offset-y: primary ? 2px : 0px;
+    animate background { duration: 120ms; easing: ease-out; }
+    animate border-color { duration: 120ms; easing: ease-out; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: compact ? 10px : 14px;
+        padding-right: compact ? 10px : 14px;
+        spacing: 7px;
+        alignment: center;
+        if root.icon-commands != "" : VerticalLayout {
+            alignment: center;
+            VecIcon {
+                commands: root.icon-commands;
+                icon-color: root.primary ? #ffffff : Theme.text-muted;
+                width: 14px;
+                height: 14px;
+            }
+        }
+        Text {
+            text: root.label;
+            color: root.primary ? #ffffff : (root.active ? Theme.text : Theme.text-muted);
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component IconOnlyButton inherits Rectangle {
+    in property <string> icon-commands;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: active ? Theme.card : (ta.has-hover ? Theme.hover : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.border-strong;
+    animate background { duration: 120ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VecIcon {
+        commands: root.icon-commands;
+        icon-color: root.active ? Theme.text : Theme.text-muted;
+        width: 16px;
+        height: 16px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+export component EnvCheck inherits Rectangle {
+    in property <bool> checked: false;
+    in property <string> label: "";
+    callback toggled();
+
+    height: 24px;
+    horizontal-stretch: 0;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+
+    HorizontalLayout {
+        spacing: root.label == "" ? 0px : 8px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 17px;
+                height: 17px;
+                border-radius: 5px;
+                background: root.checked ? Theme.btn-primary : Theme.bg;
+                border-width: 1.5px;
+                border-color: root.checked ? Theme.btn-primary : (ta.has-hover ? Theme.accent : Theme.border-strong);
+                animate background { duration: 110ms; }
+                animate border-color { duration: 110ms; }
+
+                if root.checked : Path {
+                    width: 11px;
+                    height: 11px;
+                    x: 3px;
+                    y: 3px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M 20 6 L 9 17 L 4 12";
+                    stroke: #ffffff;
+                    stroke-width: 2.8px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    fill: transparent;
+                }
+            }
+        }
+
+        if root.label != "" : Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: 12px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component EnvSwitch inherits Rectangle {
+    in property <bool> checked: false;
+    in property <string> label: "";
+    callback toggled();
+
+    height: 32px;
+    horizontal-stretch: 0;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.toggled(); }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 22px;
+                border-radius: 11px;
+                background: root.checked ? Theme.btn-primary : Theme.card;
+                border-width: 1px;
+                border-color: root.checked ? Theme.btn-primary : Theme.border-strong;
+                animate background { duration: 140ms; }
+
+                Rectangle {
+                    width: 16px;
+                    height: 16px;
+                    y: 3px;
+                    x: root.checked ? 19px : 3px;
+                    border-radius: 8px;
+                    background: #ffffff;
+                    animate x { duration: 140ms; easing: ease-out; }
+                }
+            }
+        }
+
+        if root.label != "" : Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: 12px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component EnvInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: "";
+    in property <string> icon-commands: "";
+    in property <string> suffix: "";
+    in property <bool> monospace: false;
+    callback edited(string);
+
+    height: 38px;
+    border-radius: 10px;
+    background: Theme.surface;
+    border-width: 1.5px;
+    border-color: inp.has-focus ? Theme.accent-border : Theme.border;
+    animate border-color { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: root.suffix != "" ? 0px : 11px;
+        spacing: 8px;
+
+        if root.icon-commands != "" : VerticalLayout {
+            alignment: center;
+            VecIcon {
+                commands: root.icon-commands;
+                icon-color: inp.has-focus ? Theme.accent : Theme.text-dim;
+                width: 15px;
+                height: 15px;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            if root.text == "" && root.placeholder != "" : Text {
+                width: 100%;
+                height: 100%;
+                text: root.placeholder;
+                color: Theme.text-dim;
+                font-size: 12px;
+                font-family: root.monospace ? "Cascadia Mono" : "Segoe UI";
+                vertical-alignment: center;
+                horizontal-alignment: left;
+            }
+
+            inp := TextInput {
+                width: 100%;
+                height: 100%;
+                text <=> root.text;
+                color: Theme.text;
+                font-size: 12px;
+                font-family: root.monospace ? "Cascadia Mono" : "Segoe UI";
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Theme.accent-border;
+                edited => { root.edited(self.text); }
+            }
+        }
+
+        if root.suffix != "" : Rectangle {
+            width: 46px;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.border;
+            border-top-right-radius: 9px;
+            border-bottom-right-radius: 9px;
+            Text {
+                text: root.suffix;
+                color: Theme.text-muted;
+                font-size: 12px;
+                font-family: "Cascadia Mono";
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+export component SegmentedTabs inherits Rectangle {
+    in property <int> active-index: 0; // 0 = Pack, 1 = Restore
+    callback select(int);
+
+    width: 212px;
+    height: 36px;
+    border-radius: 10px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    // Animated sliding pill
+    Rectangle {
+        x: root.active-index == 0 ? 3px : 107px;
+        y: 3px;
+        width: 102px;
+        height: 30px;
+        border-radius: 8px;
+        background: Theme.bg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: 6px;
+        drop-shadow-offset-y: 1px;
+        animate x { duration: 160ms; easing: ease-out; }
+    }
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+
+        TouchArea {
+            horizontal-stretch: 1;
+            mouse-cursor: pointer;
+            clicked => { root.select(0); }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    VecIcon {
+                        commands: "M 21 8 A 2 2 0 0 0 20 6.27 L 13 2.27 A 2 2 0 0 0 11 2.27 L 4 6.27 A 2 2 0 0 0 3 8 V 16 A 2 2 0 0 0 4 17.73 L 11 21.73 A 2 2 0 0 0 13 21.73 L 20 17.73 A 2 2 0 0 0 21 16 Z M 3.3 7 L 12 12 L 20.7 7 M 12 22 V 12";
+                        icon-color: root.active-index == 0 ? Theme.accent : Theme.text-dim;
+                        width: 14px;
+                        height: 14px;
+                    }
+                }
+                Text {
+                    text: "Pack";
+                    color: root.active-index == 0 ? Theme.text : Theme.text-muted;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        TouchArea {
+            horizontal-stretch: 1;
+            mouse-cursor: pointer;
+            clicked => { root.select(1); }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    VecIcon {
+                        commands: "M 3 12 A 9 9 0 1 0 12 3 A 9.75 9.75 0 0 0 5.26 5.74 L 3 8 M 3 3 V 8 H 8";
+                        icon-color: root.active-index == 1 ? Theme.success : Theme.text-dim;
+                        width: 14px;
+                        height: 14px;
+                    }
+                }
+                Text {
+                    text: "Restore";
+                    color: root.active-index == 1 ? Theme.text : Theme.text-muted;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

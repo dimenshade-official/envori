@@ -1,0 +1,64 @@
+services:
+  rust-ci:
+    build:
+      context: .
+      dockerfile: Dockerfile.ci
+    volumes:
+      - .:/workspace
+      - cargo-cache:/usr/local/cargo/registry
+    command: >
+      bash -c "
+        set -e
+        mkdir -p reports
+        echo '=== [1/5] cargo fmt --check ==='
+        cargo fmt --check
+        echo '=== [2/5] cargo clippy ==='
+        cargo clippy --all-targets -- -D warnings
+        cargo clippy --all-targets --message-format=json > reports/clippy.json || true
+        echo '=== [3/5] cargo test ==='
+        cargo test --locked
+        echo '=== [4/5] cargo audit (RustSec) ==='
+        cargo audit
+        echo '=== [5/5] cargo deny (Licenses & Advisories) ==='
+        cargo deny check
+      "
+
+  trivy:
+    image: aquasec/trivy:latest
+    volumes:
+      - .:/workspace:ro
+      - trivy-cache:/root/.cache/
+    working_dir: /workspace
+    command: fs --skip-dirs target --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 .
+
+  gitleaks:
+    image: zricethezav/gitleaks:latest
+    volumes:
+      - .:/workspace:ro
+    working_dir: /workspace
+    command: detect --source . --no-git --config .gitleaks.toml --verbose
+
+  sonarqube:
+    image: sonarqube:community
+    profiles: ["sonar"]
+    ports:
+      - "9000:9000"
+    environment:
+      - SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+
+  sonar-scanner:
+    image: sonarsource/sonar-scanner-cli:latest
+    profiles: ["sonar"]
+    depends_on:
+      - sonarqube
+    volumes:
+      - .:/usr/src
+    environment:
+      - SONAR_HOST_URL=http://sonarqube:9000
+
+volumes:
+  cargo-cache:
+  trivy-cache:
+  sonar-data:

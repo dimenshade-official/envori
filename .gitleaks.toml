@@ -1,0 +1,16 @@
+title = "Envori Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore Rust build output and unit-test fixture strings"
+paths = [
+  '''(^|/)target/''',
+  '''(^|/)reports/''',
+]
+regexTarget = "line"
+regexes = [
+  '''sk_live_secret''',
+  '''sk_test_51N9x''',
+]

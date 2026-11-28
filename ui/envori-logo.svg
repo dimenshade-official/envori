@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="24" y1="24" x2="488" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312e81"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="24" y1="24" x2="488" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a5b4fc" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.75"/>
+    </linearGradient>
+    <linearGradient id="folder-back" x1="96" y1="128" x2="416" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c7d2fe"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <linearGradient id="folder-front" x1="96" y1="184" x2="416" y2="388" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#eef2ff"/>
+    </linearGradient>
+    <linearGradient id="shiori" x1="318" y1="108" x2="382" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#09090f" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle Base -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg)" stroke="url(#rim)" stroke-width="6"/>
+
+  <!-- Classic Unmistakable Folder Back -->
+  <g filter="url(#shadow)">
+    <path d="M96 164C96 144.118 112.118 128 132 128H206.059C215.607 128 224.763 131.793 231.515 138.544L253.456 160.485C257.207 164.236 262.293 166.343 267.598 166.343H380C399.882 166.343 416 182.461 416 202.343V348C416 367.882 399.882 384 380 384H132C112.118 384 96 367.882 96 348V164Z" fill="url(#folder-back)"/>
+
+    <!-- Shiori Bookmark Tucked Into Folder Top-Right -->
+    <path d="M318 124C318 115.163 325.163 108 334 108H366C374.837 108 382 115.163 382 124V242L350 218L318 242V124Z" fill="url(#shiori)"/>
+
+    <!-- Crisp White Folder Front Flap -->
+    <rect x="96" y="188" width="320" height="196" rx="34" fill="url(#folder-front)"/>
+  </g>
+
+  <!-- Clear ".env" Pill Badge Centered on Folder -->
+  <rect x="156" y="246" width="200" height="80" rx="22" fill="#1e1b4b"/>
+  <text x="256" y="301" text-anchor="middle" font-family="'JetBrains Mono', 'Geist Mono', 'Cascadia Code', 'SF Mono', ui-monospace, monospace" font-weight="700" font-size="48" letter-spacing="-1.5" fill="#ffffff">
+    <tspan fill="#34d399">.</tspan>env
+  </text>
+</svg>

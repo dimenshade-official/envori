@@ -1,0 +1,18 @@
+FROM rust:1-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config \
+    libssl-dev \
+    libxkbcommon-dev \
+    libwayland-dev \
+    libfontconfig1-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN rustup component add rustfmt clippy \
+    && cargo install --locked cargo-audit cargo-deny \
+    && useradd -m -u 10001 ciuser \
+    && mkdir -p /usr/local/cargo/registry /usr/local/cargo/advisory-db /workspace \
+    && chown -R ciuser:ciuser /usr/local/cargo /workspace
+
+USER ciuser
+WORKDIR /workspace

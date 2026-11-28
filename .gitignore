@@ -1,0 +1,6 @@
+/target/
+/reports/
+**/*.rs.bk
+*.zip
+.DS_Store
+Thumbs.db

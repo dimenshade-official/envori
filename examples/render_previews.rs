@@ -1,0 +1,217 @@
+use envori::core::{
+    build_tree_lines, format_bytes, inspect_zip_for_restore, pack_env_files, parse_peek_lines,
+    scan_env_files, DiffKind,
+};
+use envori::{AppWindow, DiffItem, PackItem, PeekLineItem, RestoreItem, Theme};
+use slint::{ComponentHandle, Global, ModelRc, VecModel};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+fn save_snapshot(ui: &AppWindow, out_dir: &Path, name: &str) {
+    let snap = ui.window().take_snapshot().expect("snapshot failed");
+    let width = snap.width();
+    let height = snap.height();
+    let bytes = snap.as_bytes();
+    let raw_path = out_dir.join(format!("{}_{}x{}.rgba", name, width, height));
+    fs::write(&raw_path, bytes).expect("write rgba");
+    println!("Saved snapshot: {}", raw_path.display());
+}
+
+fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<String>) {
+    let entries = scan_env_files(dir, false).expect("scan_env_files failed");
+    let total_size: u64 = entries.iter().map(|e| e.size_bytes).sum();
+    let items: Vec<PackItem> = entries
+        .iter()
+        .map(|e| PackItem {
+            relative_path: e.relative_path.clone().into(),
+            display_name: e.display_name.clone().into(),
+            repo_group: e.repo_group.clone().into(),
+            env_tag: e.env_tag.clone().into(),
+            size_label: format_bytes(e.size_bytes).into(),
+            checked: true,
+        })
+        .collect();
+    let count = items.len();
+    let selected_paths: Vec<String> = entries.iter().map(|e| e.relative_path.clone()).collect();
+    ui.set_source_dir_text(dir.display().to_string().into());
+    ui.set_output_zip_name(zip_name.into());
+    ui.set_pack_items(ModelRc::new(VecModel::from(items)));
+    ui.set_pack_selected_count(count as i32);
+    ui.set_pack_summary_text(format!("{} of {} files selected", count, count).into());
+    ui.set_selected_pack_index(0);
+    if let Some(first) = entries.first() {
+        ui.set_peek_filename(first.relative_path.clone().into());
+        let peek: Vec<PeekLineItem> = parse_peek_lines(&first.full_path, true)
+            .into_iter()
+            .map(|l| PeekLineItem {
+                key: l.key.into(),
+                value: l.value.into(),
+                is_secret: l.is_secret,
+                is_comment: l.is_comment,
+            })
+            .collect();
+        ui.set_peek_lines(ModelRc::new(VecModel::from(peek)));
+    }
+    let root_label = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "project".to_string());
+    ui.set_last_zip_summary(
+        format!(
+            "{}.zip  •  {} file(s)  •  {}",
+            zip_name,
+            count,
+            format_bytes(total_size)
+        )
+        .into(),
+    );
+    ui.set_last_tree_preview(
+        build_tree_lines(&selected_paths, &root_label)
+            .join("\n")
+            .into(),
+    );
+    ui.set_status_message(format!("Loaded {} .env file(s)", count).into());
+    (count, selected_paths)
+}
+
+fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
+    let (_m, rentries) = inspect_zip_for_restore(zip_path, Some(target_dir))
+        .expect("inspect_zip_for_restore failed");
+    let conflict_count = rentries.iter().filter(|e| e.exists).count();
+    let new_count = rentries.len() - conflict_count;
+    let ritems: Vec<RestoreItem> = rentries
+        .iter()
+        .map(|e| RestoreItem {
+            relative_path: e.relative_path.clone().into(),
+            exists: e.exists,
+            checked: true,
+        })
+        .collect();
+    let rcount = ritems.len();
+    ui.set_restore_zip_text(
+        zip_path
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+            .into(),
+    );
+    ui.set_restore_target_text(target_dir.display().to_string().into());
+    ui.set_restore_items(ModelRc::new(VecModel::from(ritems)));
+    ui.set_restore_selected_count(rcount as i32);
+    ui.set_restore_summary_text(
+        format!("{} New  •  {} Conflict", new_count, conflict_count).into(),
+    );
+    ui.set_selected_restore_index(0);
+    if let Some(first) = rentries.first() {
+        ui.set_diff_filename(first.relative_path.clone().into());
+        let diffs: Vec<DiffItem> = first
+            .diff_lines
+            .iter()
+            .map(|d| DiffItem {
+                key: d.key.clone().into(),
+                kind: match d.kind {
+                    DiffKind::Added => "added",
+                    DiffKind::Changed => "changed",
+                    DiffKind::Unchanged => "unchanged",
+                }
+                .into(),
+            })
+            .collect();
+        ui.set_diff_items(ModelRc::new(VecModel::from(diffs)));
+    }
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    std::env::set_var("SLINT_BACKEND", "winit-software");
+
+    let out_dir = PathBuf::from(
+        r"C:\Users\FOXTE\.gemini\antigravity\brain\2954e272-7d02-4f0b-8564-da53e4c4da51\scratch",
+    );
+    fs::create_dir_all(&out_dir).unwrap();
+
+    let ui = AppWindow::new()?;
+    Theme::get(&ui).set_dark_mode(true);
+    ui.show()?;
+
+    let ui_weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(250), move || {
+        let Some(ui) = ui_weak.upgrade() else { return };
+
+        // 1. Home Dark
+        ui.set_active_screen(0);
+        save_snapshot(&ui, &out_dir, "01_home_dark");
+
+        // 2. Load real example-project -> Pack Dark
+        let example_dir = PathBuf::from(r"c:\Users\FOXTE\เดสก์ท็อป\example-project");
+        let tmp_root = std::env::temp_dir().join("envori-preview-tmp");
+        let _ = fs::remove_dir_all(&tmp_root);
+        fs::create_dir_all(&tmp_root).unwrap();
+        let ex_zip = tmp_root.join("example-project-envs.zip");
+
+        let (_ex_count, ex_paths) = load_pack_view(&ui, &example_dir, "example-project-envs");
+        pack_env_files(&example_dir, &ex_paths, &ex_zip).expect("pack example failed");
+
+        ui.set_active_screen(1);
+        save_snapshot(&ui, &out_dir, "02_pack_dark");
+
+        // 3. Success Dark
+        ui.set_status_message("".into());
+        ui.set_active_screen(2);
+        save_snapshot(&ui, &out_dir, "03_success_dark");
+
+        // 4. Restore Dark (example-project)
+        load_restore_view(&ui, &ex_zip, &example_dir);
+        ui.set_active_screen(3);
+        save_snapshot(&ui, &out_dir, "04_restore_dark");
+
+        // 5. Settings Dark
+        ui.set_active_screen(4);
+        save_snapshot(&ui, &out_dir, "05_settings_dark");
+
+        // 6. Populated sample -> Pack Light + Restore Dark
+        let pop_src = tmp_root.join("monorepo-app");
+        let pop_target = tmp_root.join("monorepo-target");
+        fs::create_dir_all(pop_src.join("apps/api")).unwrap();
+        fs::create_dir_all(pop_src.join("apps/web")).unwrap();
+        fs::create_dir_all(pop_target.join("apps/api")).unwrap();
+
+        fs::write(
+            pop_src.join("apps/api/.env"),
+            "# API Server Config\nNODE_ENV=production\nPORT=8080\nDATABASE_URL=postgres://localhost:5432/app\nJWT_SECRET=demo-placeholder-value\nSTRIPE_KEY=demo-billing-placeholder\n",
+        )
+        .unwrap();
+        fs::write(
+            pop_src.join("apps/web/.env.production"),
+            "NEXT_PUBLIC_API_URL=https://api.example.com\nNEXT_PUBLIC_STAGE=production\n",
+        )
+        .unwrap();
+        fs::write(
+            pop_target.join("apps/api/.env"),
+            "NODE_ENV=production\nPORT=3000\n",
+        )
+        .unwrap();
+
+        let (_pcount, ppaths) = load_pack_view(&ui, &pop_src, "monorepo-envs");
+        let pop_zip = tmp_root.join("monorepo-envs.zip");
+        pack_env_files(&pop_src, &ppaths, &pop_zip).expect("pack pop failed");
+
+        Theme::get(&ui).set_dark_mode(false);
+        ui.set_theme_mode(1);
+        ui.set_active_screen(1);
+        save_snapshot(&ui, &out_dir, "06_pack_light");
+
+        Theme::get(&ui).set_dark_mode(true);
+        ui.set_theme_mode(2);
+        load_restore_view(&ui, &pop_zip, &pop_target);
+        ui.set_status_message("".into());
+        ui.set_active_screen(3);
+        save_snapshot(&ui, &out_dir, "07_restore_populated_dark");
+
+        let _ = fs::remove_dir_all(&tmp_root);
+        let _ = slint::quit_event_loop();
+    });
+
+    ui.run()
+}

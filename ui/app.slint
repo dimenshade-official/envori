@@ -1,0 +1,1106 @@
+import "./fonts/segoeui.ttf";
+import "./fonts/segoeuib.ttf";
+import "./fonts/CascadiaMono.ttf";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, VecIcon, EnvButton, IconOnlyButton, EnvCheck, EnvSwitch, EnvInput, SegmentedTabs } from "components.slint";
+
+export { Theme }
+
+export struct PackItem {
+    relative-path: string,
+    display-name: string,
+    repo-group: string,
+    env-tag: string,
+    size-label: string,
+    checked: bool,
+}
+
+export struct PeekLineItem {
+    key: string,
+    value: string,
+    is-secret: bool,
+    is-comment: bool,
+}
+
+export struct RestoreItem {
+    relative-path: string,
+    exists: bool,
+    checked: bool,
+}
+
+export struct DiffItem {
+    key: string,
+    kind: string, // "added" | "changed" | "unchanged"
+}
+
+export component AppWindow inherits Window {
+    title: "Envori";
+    icon: @image-url("envori-logo.svg");
+    default-font-family: "Segoe UI";
+    preferred-width: 980px;
+    preferred-height: 640px;
+    min-width: 680px;
+    min-height: 540px;
+    background: Theme.bg;
+
+    // 0 = Home, 1 = Pack, 2 = Success, 3 = Restore, 4 = Settings
+    in-out property <int> active-screen: 0;
+    in-out property <int> theme-mode: 0; // 0 = System, 1 = Light, 2 = Dark
+    in-out property <bool> is-dragging-over: false;
+
+    // Pack state
+    in-out property <string> source-dir-text: "";
+    in-out property <string> output-zip-name: "project-envs";
+    in-out property <string> search-query: "";
+    in-out property <bool> hide-example: false;
+    in-out property <bool> mask-secrets: true;
+    in-out property <[PackItem]> pack-items: [];
+    in-out property <int> selected-pack-index: -1;
+    in-out property <string> peek-filename: "";
+    in-out property <[PeekLineItem]> peek-lines: [];
+    in-out property <string> pack-summary-text: "0 files selected";
+    in-out property <int> pack-selected-count: 0;
+
+    // Success state
+    in-out property <string> last-zip-path: "";
+    in-out property <string> last-zip-summary: "";
+    in-out property <string> last-tree-preview: "";
+
+    // Restore state
+    in-out property <string> restore-zip-text: "";
+    in-out property <string> restore-target-text: "";
+    in-out property <[RestoreItem]> restore-items: [];
+    in-out property <int> selected-restore-index: -1;
+    in-out property <string> diff-filename: "";
+    in-out property <[DiffItem]> diff-items: [];
+    in-out property <bool> overwrite-existing: false;
+    in-out property <string> restore-summary-text: "0 files";
+    in-out property <int> restore-selected-count: 0;
+
+    // Status banner
+    in-out property <string> status-message: "";
+
+    // Callbacks
+    callback choose-folder();
+    callback open-zip();
+    callback change-restore-target();
+    callback toggle-pack-item(int);
+    callback select-pack-row(int);
+    callback select-all-pack(bool);
+    callback filter-changed();
+    callback toggle-mask();
+    callback run-pack();
+    callback copy-zip-file();
+    callback open-output-folder();
+    callback toggle-restore-item(int);
+    callback select-restore-row(int);
+    callback select-all-restore(bool);
+    callback select-new-only-restore();
+    callback run-restore();
+    callback set-theme-mode(int);
+
+    // Icon SVG paths (Lucide 24x24)
+    property <string> ic-upload: "M 4 14.9 A 7 7 0 1 1 15.71 8 H 17.5 A 4.5 4.5 0 0 1 20 16.24 M 12 12 V 21 M 16 16 L 12 12 L 8 16";
+    property <string> ic-folder: "M 20 20 A 2 2 0 0 0 22 18 V 8 A 2 2 0 0 0 20 6 H 12.1 A 2 2 0 0 1 10.4 5.1 L 9.6 3.9 A 2 2 0 0 0 7.9 3 H 4 A 2 2 0 0 0 2 5 V 18 A 2 2 0 0 0 4 20 Z";
+    property <string> ic-zip: "M 16 22 H 18 A 2 2 0 0 0 20 20 V 7 L 15 2 H 6 A 2 2 0 0 0 4 4 V 22 M 14 2 V 6 A 2 2 0 0 0 16 8 H 20";
+    property <string> ic-search: "M 11 19 A 8 8 0 1 0 11 3 A 8 8 0 0 0 11 19 Z M 21 21 L 16.65 16.65";
+    property <string> ic-eye: "M 2 12 S 5 5 12 5 S 22 12 22 12 S 19 19 12 19 S 2 12 2 12 Z M 12 15 A 3 3 0 1 0 12 9 A 3 3 0 0 0 12 15 Z";
+    property <string> ic-eye-off: "M 9.88 9.88 A 3 3 0 1 0 14.12 14.12 M 10.73 5.08 A 10.43 10.43 0 0 1 12 5 C 19 5 22 12 22 12 A 13.16 13.16 0 0 1 20.33 14.68 M 6.61 6.61 A 13.53 13.53 0 0 0 2 12 S 5 19 12 19 A 9.74 9.74 0 0 0 17.39 17.39 M 2 2 L 22 22";
+    property <string> ic-gear: "M 12 15 A 3 3 0 1 0 12 9 A 3 3 0 0 0 12 15 Z M 19.4 15 A 1.65 1.65 0 0 0 19.73 16.82 L 19.79 16.88 A 2 2 0 1 1 16.96 19.71 L 16.9 19.65 A 1.65 1.65 0 0 0 15.08 19.32 A 1.65 1.65 0 0 0 14 20.85 V 21 A 2 2 0 1 1 10 21 V 20.9 A 1.65 1.65 0 0 0 8.9 19.37 A 1.65 1.65 0 0 0 7.08 19.7 L 7.02 19.76 A 2 2 0 1 1 4.19 16.93 L 4.25 16.87 A 1.65 1.65 0 0 0 4.58 15.05 A 1.65 1.65 0 0 0 3.05 14 H 3 A 2 2 0 1 1 3 10 H 3.1 A 1.65 1.65 0 0 0 4.63 8.9 A 1.65 1.65 0 0 0 4.3 7.08 L 4.24 7.02 A 2 2 0 1 1 7.07 4.19 L 7.13 4.25 A 1.65 1.65 0 0 0 8.95 4.58 H 9 A 1.65 1.65 0 0 0 10 3.05 V 3 A 2 2 0 1 1 14 3 V 3.1 A 1.65 1.65 0 0 0 15 4.63 A 1.65 1.65 0 0 0 16.82 4.3 L 16.88 4.24 A 2 2 0 1 1 19.71 7.07 L 19.65 7.13 A 1.65 1.65 0 0 0 19.32 8.95 V 9 A 1.65 1.65 0 0 0 20.85 10 H 21 A 2 2 0 1 1 21 14 H 20.9 A 1.65 1.65 0 0 0 19.4 15 Z";
+    property <string> ic-copy: "M 8 8 H 20 A 2 2 0 0 1 22 10 V 20 A 2 2 0 0 1 20 22 H 10 A 2 2 0 0 1 8 20 V 8 Z M 4 16 C 2.9 16 2 15.1 2 14 V 4 C 2 2.9 2.9 2 4 2 H 14 C 15.1 2 16 2.9 16 4";
+    property <string> ic-check: "M 20 6 L 9 17 L 4 12";
+    property <string> ic-download: "M 21 15 V 19 A 2 2 0 0 1 19 21 H 5 A 2 2 0 0 1 3 19 V 15 M 7 10 L 12 15 L 17 10 M 12 15 V 3";
+    property <string> ic-file: "M 14 2 H 6 A 2 2 0 0 0 4 4 V 20 A 2 2 0 0 0 6 22 H 18 A 2 2 0 0 0 20 20 V 8 Z M 14 2 V 8 H 20";
+    property <string> ic-lock: "M 5 11 H 19 A 2 2 0 0 1 21 13 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 13 A 2 2 0 0 1 5 11 Z M 7 11 V 7 A 5 5 0 0 1 17 7 V 11";
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // ==================== HEADER ====================
+        Rectangle {
+            height: 54px;
+            background: Theme.surface;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                alignment: space-between;
+
+                // Left: Clickable Logo -> Home
+                TouchArea {
+                    width: 140px;
+                    mouse-cursor: pointer;
+                    clicked => { root.active-screen = 0; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("envori-logo.svg");
+                                width: 28px;
+                                height: 28px;
+                            }
+                        }
+                        Text {
+                            text: "Envori";
+                            color: Theme.text;
+                            font-size: 14px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Center: Animated Segmented Tabs
+                VerticalLayout {
+                    alignment: center;
+                    SegmentedTabs {
+                        active-index: root.active-screen == 3 ? 1 : 0;
+                        select(idx) => {
+                            if (idx == 0) {
+                                if (root.source-dir-text != "") { root.active-screen = 1; }
+                                else { root.active-screen = 0; }
+                            } else {
+                                if (root.restore-zip-text != "") { root.active-screen = 3; }
+                                else { root.open-zip(); }
+                            }
+                        }
+                    }
+                }
+
+                // Right: Settings Gear
+                HorizontalLayout {
+                    width: 140px;
+                    alignment: end;
+                    VerticalLayout {
+                        alignment: center;
+                        IconOnlyButton {
+                            icon-commands: root.ic-gear;
+                            active: root.active-screen == 4;
+                            clicked => { root.active-screen = 4; }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                width: 100%;
+                background: Theme.border;
+            }
+        }
+
+        // ==================== MAIN CONTENT ====================
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg;
+
+            // --- SCREEN 0: HOME DROPZONE ---
+            if root.active-screen == 0 : VerticalLayout {
+                padding: 32px;
+                alignment: center;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: min(620px, root.width - 64px);
+                        min-height: 310px;
+                        border-radius: 18px;
+                        background: root.is-dragging-over ? Theme.accent-soft : Theme.surface;
+                        border-width: 2px;
+                        border-color: root.is-dragging-over ? Theme.accent : Theme.border-strong;
+                        drop-shadow-color: Theme.shadow;
+                        drop-shadow-blur: 20px;
+                        drop-shadow-offset-y: 4px;
+                        animate background { duration: 150ms; }
+                        animate border-color { duration: 150ms; }
+
+                        VerticalLayout {
+                            padding: 36px;
+                            spacing: 18px;
+                            alignment: center;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 62px;
+                                    height: 62px;
+                                    border-radius: 16px;
+                                    background: Theme.accent-soft;
+                                    border-width: 1px;
+                                    border-color: Theme.accent-border;
+                                    VecIcon {
+                                        commands: root.ic-upload;
+                                        icon-color: Theme.accent;
+                                        width: 28px;
+                                        height: 28px;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                }
+                            }
+
+                        VerticalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: root.is-dragging-over ? "Drop to load immediately" : "Drag & drop your project folder or .zip here";
+                                color: Theme.text;
+                                font-size: 18px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "Drop a folder to pack .env files  •  Drop a .zip to restore paths automatically";
+                                color: Theme.text-dim;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: center;
+                            EnvButton {
+                                label: "Choose Folder...";
+                                icon-commands: root.ic-folder;
+                                primary: true;
+                                clicked => { root.choose-folder(); }
+                            }
+                            EnvButton {
+                                label: "Open .zip...";
+                                icon-commands: root.ic-zip;
+                                active: true;
+                                clicked => { root.open-zip(); }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+
+            // --- SCREEN 1: PACK VIEW ---
+            if root.active-screen == 1 : VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                // Source Strip
+                Rectangle {
+                    height: 48px;
+                    border-radius: 12px;
+                    background: Theme.accent-soft;
+                    border-width: 1.5px;
+                    border-color: root.is-dragging-over ? Theme.success : Theme.accent-border;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            VecIcon {
+                                commands: root.ic-folder;
+                                icon-color: Theme.accent;
+                                width: 16px;
+                                height: 16px;
+                            }
+                        }
+                        Text {
+                            text: root.source-dir-text;
+                            color: Theme.text;
+                            font-family: "Cascadia Mono";
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-alignment: left;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "Drop folder or .zip to switch";
+                            color: Theme.text-dim;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Switch...";
+                                active: true;
+                                compact: true;
+                                clicked => { root.choose-folder(); }
+                            }
+                        }
+                    }
+                }
+
+                // Search & Filter Bar
+                HorizontalLayout {
+                    spacing: 10px;
+                    EnvInput {
+                        horizontal-stretch: 1;
+                        icon-commands: root.ic-search;
+                        placeholder: "Search .env file paths...";
+                        text <=> root.search-query;
+                        monospace: true;
+                        edited => { root.filter-changed(); }
+                    }
+                    Rectangle {
+                        height: 38px;
+                        horizontal-stretch: 0;
+                        border-radius: 10px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                EnvCheck {
+                                    checked: root.hide-example;
+                                    label: "Hide .example";
+                                    toggled => {
+                                        root.hide-example = !root.hide-example;
+                                        root.filter-changed();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Split Pane
+                HorizontalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    // Left File List Card
+                    Rectangle {
+                        horizontal-stretch: 6;
+                        border-radius: 12px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            // Card Header
+                            Rectangle {
+                                height: 42px;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 10px;
+                                    alignment: space-between;
+                                    Text {
+                                        text: root.pack-summary-text;
+                                        color: Theme.text-muted;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            EnvButton {
+                                                label: "Select All";
+                                                compact: true;
+                                                clicked => { root.select-all-pack(true); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            EnvButton {
+                                                label: "Clear";
+                                                compact: true;
+                                                clicked => { root.select-all-pack(false); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle { height: 1px; background: Theme.border; }
+
+                            ScrollView {
+                                vertical-stretch: 1;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 4px;
+                                    alignment: start;
+                                    if root.pack-items.length == 0 : Text {
+                                        text: "No .env files match the current filter.";
+                                        color: Theme.text-dim;
+                                        font-size: 12px;
+                                        horizontal-alignment: center;
+                                    }
+                                    for item[idx] in root.pack-items : Rectangle {
+                                        height: 38px;
+                                        border-radius: 9px;
+                                        background: idx == root.selected-pack-index ? Theme.accent-soft : (row-ta.has-hover ? Theme.hover : transparent);
+                                        border-width: 1px;
+                                        border-color: idx == root.selected-pack-index ? Theme.accent-border : transparent;
+                                        animate background { duration: 100ms; }
+
+                                        row-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.select-pack-row(idx); }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            spacing: 8px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                EnvCheck {
+                                                    checked: item.checked;
+                                                    toggled => { root.toggle-pack-item(idx); }
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                VecIcon {
+                                                    commands: root.ic-file;
+                                                    icon-color: idx == root.selected-pack-index ? Theme.accent : Theme.text-dim;
+                                                    width: 14px;
+                                                    height: 14px;
+                                                }
+                                            }
+                                            Text {
+                                                text: item.relative-path;
+                                                color: Theme.text;
+                                                font-family: "Cascadia Mono";
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                                horizontal-alignment: left;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: item.size-label;
+                                                color: Theme.text-dim;
+                                                font-family: "Cascadia Mono";
+                                                font-size: 11px;
+                                                vertical-alignment: center;
+                                                horizontal-stretch: 0;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Right Quick Peek Card (Syntax Colored!)
+                    Rectangle {
+                        horizontal-stretch: 5;
+                        border-radius: 12px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text { text: "Quick Peek"; color: Theme.text-dim; font-size: 11px; }
+                                    Text {
+                                        text: root.peek-filename;
+                                        color: Theme.text;
+                                        font-family: "Cascadia Mono";
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    EnvButton {
+                                        label: root.mask-secrets ? "Masked" : "Visible";
+                                        icon-commands: root.mask-secrets ? root.ic-eye-off : root.ic-eye;
+                                        active: true;
+                                        compact: true;
+                                        clicked => { root.toggle-mask(); }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 10px;
+                                background: Theme.code-bg;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                ScrollView {
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        spacing: 4px;
+                                        alignment: start;
+                                        if root.peek-lines.length == 0 : Text {
+                                            text: root.peek-filename == "" ? "Select a .env file to preview variables" : "Empty file (0 B) — no variables defined";
+                                            color: Theme.text-dim;
+                                            font-family: "Cascadia Mono";
+                                            font-size: 12px;
+                                            wrap: word-wrap;
+                                        }
+                                        for line in root.peek-lines : HorizontalLayout {
+                                            spacing: 0px;
+                                            alignment: start;
+                                            if line.is-comment : Text {
+                                                text: line.value;
+                                                color: Theme.text-dim;
+                                                font-family: "Cascadia Mono";
+                                                font-size: 12px;
+                                                overflow: elide;
+                                            }
+                                            if !line.is-comment : HorizontalLayout {
+                                                alignment: start;
+                                                Text {
+                                                    text: line.key;
+                                                    color: Theme.accent;
+                                                    font-family: "Cascadia Mono";
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    horizontal-stretch: 0;
+                                                }
+                                                Text {
+                                                    text: "=";
+                                                    color: Theme.text-dim;
+                                                    font-family: "Cascadia Mono";
+                                                    font-size: 12px;
+                                                    horizontal-stretch: 0;
+                                                }
+                                                Text {
+                                                    text: line.value;
+                                                    color: (root.mask-secrets && line.is-secret) ? Theme.text-dim : Theme.success;
+                                                    font-family: "Cascadia Mono";
+                                                    font-size: 12px;
+                                                    horizontal-stretch: 1;
+                                                    overflow: elide;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Includes README_ENV_PATHS.txt & env_manifest.json inside .zip";
+                                color: Theme.text-dim;
+                                font-size: 11px;
+                            }
+                        }
+                    }
+                }
+
+                // Footer
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "Output:";
+                            color: Theme.text-muted;
+                            font-size: 12px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                        }
+                        EnvInput {
+                            width: 240px;
+                            text <=> root.output-zip-name;
+                            monospace: true;
+                            suffix: ".zip";
+                        }
+                    }
+                    EnvButton {
+                        label: "Pack " + root.pack-selected-count + " .env Files";
+                        icon-commands: root.ic-download;
+                        primary: true;
+                        clicked => { root.run-pack(); }
+                    }
+                }
+            }
+
+            // --- SCREEN 2: SUCCESS ---
+            if root.active-screen == 2 : VerticalLayout {
+                padding: 28px;
+                alignment: center;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: min(600px, root.width - 56px);
+                        border-radius: 16px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        drop-shadow-color: Theme.shadow;
+                        drop-shadow-blur: 18px;
+                        drop-shadow-offset-y: 4px;
+
+                        VerticalLayout {
+                            padding: 24px;
+                            spacing: 18px;
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Rectangle {
+                                        width: 40px;
+                                        height: 40px;
+                                        border-radius: 20px;
+                                        background: Theme.success-soft;
+                                        border-width: 1px;
+                                        border-color: Theme.success;
+                                        VecIcon {
+                                            commands: root.ic-check;
+                                            icon-color: Theme.success;
+                                            width: 20px;
+                                            height: 20px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: "Ready to Share"; color: Theme.text; font-size: 16px; font-weight: 700; }
+                                        Text { text: root.last-zip-summary; color: Theme.text-muted; font-family: "Cascadia Mono"; font-size: 12px; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    EnvButton {
+                                        label: "← Back";
+                                        active: true;
+                                        compact: true;
+                                        clicked => { root.active-screen = 1; }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 220px;
+                                border-radius: 10px;
+                                background: Theme.code-bg;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                ScrollView {
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        Text {
+                                            text: root.last-tree-preview;
+                                            color: Theme.success;
+                                            font-family: "Cascadia Mono";
+                                            font-size: 12px;
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                EnvButton {
+                                    label: "Copy .zip File to Clipboard";
+                                    icon-commands: root.ic-copy;
+                                    primary: true;
+                                    clicked => { root.copy-zip-file(); }
+                                }
+                                EnvButton {
+                                    label: "Open Output Folder";
+                                    icon-commands: root.ic-folder;
+                                    active: true;
+                                    clicked => { root.open-output-folder(); }
+                                }
+                                EnvButton {
+                                    label: "Done";
+                                    clicked => { root.active-screen = 0; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- SCREEN 3: RESTORE ---
+            if root.active-screen == 3 : VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                Rectangle {
+                    height: 48px;
+                    border-radius: 12px;
+                    background: Theme.success-soft;
+                    border-width: 1.5px;
+                    border-color: Theme.success;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            VecIcon {
+                                commands: root.ic-zip;
+                                icon-color: Theme.success;
+                                width: 16px;
+                                height: 16px;
+                            }
+                        }
+                        Text {
+                            text: root.restore-zip-text + "  →  " + root.restore-target-text;
+                            color: Theme.text;
+                            font-family: "Cascadia Mono";
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-alignment: left;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Change Target...";
+                                active: true;
+                                compact: true;
+                                clicked => { root.change-restore-target(); }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+
+                    // Left Restore List
+                    Rectangle {
+                        horizontal-stretch: 6;
+                        border-radius: 12px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            Rectangle {
+                                height: 42px;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 10px;
+                                    alignment: space-between;
+                                    Text {
+                                        text: root.restore-summary-text;
+                                        color: Theme.text-muted;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            EnvButton {
+                                                label: "All";
+                                                compact: true;
+                                                clicked => { root.select-all-restore(true); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            EnvButton {
+                                                label: "New Only";
+                                                compact: true;
+                                                clicked => { root.select-new-only-restore(); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle { height: 1px; background: Theme.border; }
+
+                            ScrollView {
+                                vertical-stretch: 1;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 4px;
+                                    alignment: start;
+                                    for item[idx] in root.restore-items : Rectangle {
+                                        height: 38px;
+                                        border-radius: 9px;
+                                        background: idx == root.selected-restore-index ? Theme.accent-soft : (r-ta.has-hover ? Theme.hover : transparent);
+                                        border-width: 1px;
+                                        border-color: idx == root.selected-restore-index ? Theme.accent-border : transparent;
+                                        animate background { duration: 100ms; }
+
+                                        r-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.select-restore-row(idx); }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            spacing: 8px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                EnvCheck {
+                                                    checked: item.checked;
+                                                    toggled => { root.toggle-restore-item(idx); }
+                                                }
+                                            }
+                                            Text {
+                                                text: item.relative-path;
+                                                color: Theme.text;
+                                                font-family: "Cascadia Mono";
+                                                font-size: 12px;
+                                                vertical-alignment: center;
+                                                horizontal-alignment: left;
+                                                horizontal-stretch: 1;
+                                                overflow: elide;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 0;
+                                                Rectangle {
+                                                    width: 56px;
+                                                    height: 22px;
+                                                    border-radius: 11px;
+                                                    background: item.exists ? Theme.warning-soft : Theme.success-soft;
+                                                    border-width: 1px;
+                                                    border-color: item.exists ? Theme.warning : Theme.success;
+                                                    Text {
+                                                        text: item.exists ? "Exists" : "New";
+                                                        color: item.exists ? Theme.warning : Theme.success;
+                                                        font-size: 11px;
+                                                        font-weight: 600;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Right Safe Key Diff
+                    Rectangle {
+                        horizontal-stretch: 5;
+                        border-radius: 12px;
+                        background: Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text { text: "Key Diff Preview (Values Hidden)"; color: Theme.text-dim; font-size: 11px; }
+                                    Text {
+                                        text: root.diff-filename;
+                                        color: Theme.text;
+                                        font-family: "Cascadia Mono";
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    VecIcon {
+                                        commands: root.ic-lock;
+                                        icon-color: Theme.text-dim;
+                                        width: 16px;
+                                        height: 16px;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 10px;
+                                background: Theme.code-bg;
+                                border-width: 1px;
+                                border-color: Theme.border;
+
+                                ScrollView {
+                                    VerticalLayout {
+                                        padding: 10px;
+                                        spacing: 6px;
+                                        alignment: start;
+                                        if root.diff-items.length == 0 : Text {
+                                            text: root.diff-filename == "" ? "Select a .env entry to inspect key differences" : "No key differences (empty file or identical keys)";
+                                            color: Theme.text-dim;
+                                            font-family: "Cascadia Mono";
+                                            font-size: 12px;
+                                            wrap: word-wrap;
+                                        }
+                                        for d in root.diff-items : Rectangle {
+                                            height: 32px;
+                                            border-radius: 8px;
+                                            background: d.kind == "added" ? Theme.success-soft : (d.kind == "changed" ? Theme.warning-soft : Theme.surface);
+                                            border-width: 1px;
+                                            border-color: d.kind == "added" ? Theme.success : (d.kind == "changed" ? Theme.warning : Theme.border);
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                padding-right: 10px;
+                                                alignment: space-between;
+                                                Text {
+                                                    text: (d.kind == "added" ? "+ " : (d.kind == "changed" ? "~ " : "  ")) + d.key;
+                                                    color: d.kind == "added" ? Theme.success : (d.kind == "changed" ? Theme.warning : Theme.text-dim);
+                                                    font-family: "Cascadia Mono";
+                                                    font-size: 12px;
+                                                    vertical-alignment: center;
+                                                }
+                                                Text {
+                                                    text: "(" + d.kind + ")";
+                                                    color: Theme.text-dim;
+                                                    font-family: "Cascadia Mono";
+                                                    font-size: 11px;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    VerticalLayout {
+                        alignment: center;
+                        EnvSwitch {
+                            checked: root.overwrite-existing;
+                            label: "Overwrite existing .env files";
+                            toggled => { root.overwrite-existing = !root.overwrite-existing; }
+                        }
+                    }
+                    EnvButton {
+                        label: "Restore " + root.restore-selected-count + " Files";
+                        icon-commands: root.ic-download;
+                        primary: true;
+                        clicked => { root.run-restore(); }
+                    }
+                }
+            }
+
+            // --- SCREEN 4: SETTINGS ---
+            if root.active-screen == 4 : VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Settings";
+                        color: Theme.text;
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        EnvButton {
+                            label: "← Done";
+                            active: true;
+                            compact: true;
+                            clicked => { root.active-screen = root.source-dir-text != "" ? 1 : 0; }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: 12px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 16px;
+                        alignment: space-between;
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text { text: "Appearance"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                            Text { text: "Defaults to Windows System Dark/Light theme"; color: Theme.text-dim; font-size: 12px; }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            VerticalLayout { alignment: center; EnvButton { label: "System"; active: root.theme-mode == 0; compact: true; clicked => { root.set-theme-mode(0); } } }
+                            VerticalLayout { alignment: center; EnvButton { label: "Light"; active: root.theme-mode == 1; compact: true; clicked => { root.set-theme-mode(1); } } }
+                            VerticalLayout { alignment: center; EnvButton { label: "Dark"; active: root.theme-mode == 2; compact: true; clicked => { root.set-theme-mode(2); } } }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: 12px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 8px;
+                        Text { text: "About Envori"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                        Text {
+                            text: "Version 1.0.0  •  Pure Rust + Slint Native Desktop (Supports Windows Server CPU software renderer via --software)";
+                            color: Theme.text-dim;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== DISMISSIBLE STATUS FOOTER ====================
+        if root.status-message != "" : Rectangle {
+            height: 38px;
+            background: Theme.surface;
+            Rectangle {
+                y: 0px;
+                height: 1px;
+                width: 100%;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 10px;
+                alignment: space-between;
+                Text {
+                    text: root.status-message;
+                    color: Theme.success;
+                    font-size: 12px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    EnvButton {
+                        label: "Dismiss";
+                        compact: true;
+                        clicked => { root.status-message = ""; }
+                    }
+                }
+            }
+        }
+    }
+}
