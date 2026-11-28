@@ -3,9 +3,9 @@
 use envori::core::{
     build_pack_filter_chips, build_tree_lines, compute_pack_tree_fingerprint,
     compute_restore_fingerprint, find_matching_key, format_bytes, format_diff_entry_i18n,
-    format_env_tag_label, inspect_zip_for_restore, is_excluded_path, pack_env_files,
-    parse_peek_lines, restore_env_files, scan_env_files, DiffKind, EnvEntry, FilterChipSpec,
-    RestoreEntry, RestoreFingerprint,
+    format_env_tag_label, inspect_zip_for_restore_with_password, is_excluded_path,
+    pack_env_files_with_options, parse_peek_lines, restore_env_files_with_options, scan_env_files,
+    DiffKind, EnvEntry, FilterChipSpec, RestoreEntry, RestoreFingerprint,
 };
 use envori::platform::{
     clean_display_path, clean_parent_dir, copy_file_to_clipboard, copy_text_to_clipboard,
@@ -42,6 +42,8 @@ struct AppState {
     restore_custom_unchecked: BTreeSet<String>,
     restore_fingerprint: Option<RestoreFingerprint>,
     restore_zip_missing: bool,
+    restore_password: Option<String>,
+    restore_locked: bool,
 }
 
 struct LiveWatcher {
@@ -158,8 +160,37 @@ fn is_system_dark_mode() -> bool {
     true
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
 fn is_system_dark_mode() -> bool {
+    std::process::Command::new("defaults")
+        .args(["read", "-g", "AppleInterfaceStyle"])
+        .output()
+        .map(|o| {
+            o.status.success()
+                && String::from_utf8_lossy(&o.stdout)
+                    .to_lowercase()
+                    .contains("dark")
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn is_system_dark_mode() -> bool {
+    if let Ok(theme) = std::env::var("GTK_THEME") {
+        if theme.to_lowercase().contains(":dark") {
+            return true;
+        }
+    }
+    if let Ok(out) = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+    {
+        if out.status.success() {
+            return String::from_utf8_lossy(&out.stdout)
+                .to_lowercase()
+                .contains("prefer-dark");
+        }
+    }
     true
 }
 
@@ -300,18 +331,20 @@ fn inspect_and_apply_restore(
     state: &mut AppState,
     zip_path: PathBuf,
     explicit_target: Option<PathBuf>,
+    password: Option<&str>,
 ) {
     let initial_target = explicit_target
         .clone()
         .or_else(|| state.restore_target_dir.clone())
         .or_else(|| zip_path.parent().map(|p| p.to_path_buf()));
 
-    match inspect_zip_for_restore(&zip_path, initial_target.as_deref()) {
-        Ok((manifest, entries)) => {
+    match inspect_zip_for_restore_with_password(&zip_path, initial_target.as_deref(), password) {
+        Ok(res) => {
+            let mut entries = res.entries;
             let mut count = entries.len();
             // Auto-match subfolder only if user has NOT explicitly chosen/set a target folder yet.
             let final_target = if explicit_target.is_none() && state.restore_target_dir.is_none() {
-                if let (Some(mf), Some(parent)) = (&manifest, zip_path.parent()) {
+                if let (Some(mf), Some(parent)) = (&res.manifest, zip_path.parent()) {
                     let candidate = parent.join(&mf.project_name);
                     if candidate.is_dir() {
                         Some(candidate)
@@ -325,16 +358,20 @@ fn inspect_and_apply_restore(
                 initial_target
             };
 
-            let final_entries = if let Some(ref t) = final_target {
-                match inspect_zip_for_restore(&zip_path, Some(t)) {
-                    Ok((_, updated)) => {
-                        count = updated.len();
-                        updated
+            let final_entries = if !res.password_required {
+                if let Some(ref t) = final_target {
+                    match inspect_zip_for_restore_with_password(&zip_path, Some(t), password) {
+                        Ok(updated) => {
+                            count = updated.entries.len();
+                            updated.entries
+                        }
+                        Err(_) => entries,
                     }
-                    Err(_) => entries,
+                } else {
+                    entries
                 }
             } else {
-                entries
+                std::mem::take(&mut entries)
             };
 
             let rel_paths: Vec<String> = final_entries
@@ -347,6 +384,12 @@ fn inspect_and_apply_restore(
             state.restore_zip_path = Some(zip_path.clone());
             state.restore_target_dir = final_target.clone();
             state.restore_zip_missing = false;
+            state.restore_locked = res.password_required;
+            state.restore_password = if !res.password_required {
+                password.filter(|p| !p.is_empty()).map(|p| p.to_string())
+            } else {
+                None
+            };
             state.restore_fingerprint = Some(compute_restore_fingerprint(
                 &zip_path,
                 final_target.as_deref(),
@@ -354,6 +397,12 @@ fn inspect_and_apply_restore(
             ));
 
             ui.set_restore_zip_missing(false);
+            ui.set_restore_zip_encrypted(res.is_encrypted);
+            ui.set_restore_zip_locked(res.password_required);
+            ui.set_restore_zip_wrong_password(res.wrong_password);
+            if password.is_none() {
+                ui.set_restore_password("".into());
+            }
             ui.set_restore_zip_text(
                 zip_path
                     .file_name()
@@ -374,12 +423,32 @@ fn inspect_and_apply_restore(
             ui.set_selected_restore_index(0);
             refresh_restore_model(ui, state);
             ui.set_active_screen(3);
-            let msg = if is_thai(ui) {
+            let msg = if res.wrong_password {
+                if is_thai(ui) {
+                    "รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่".to_string()
+                } else {
+                    "Incorrect passphrase. Please try again.".to_string()
+                }
+            } else if res.password_required {
+                if is_thai(ui) {
+                    format!(
+                        "เปิด {} แล้ว ({} ไฟล์, เข้ารหัส AES-256)",
+                        ui.get_restore_zip_text(),
+                        count
+                    )
+                } else {
+                    format!(
+                        "Opened {} ({} files, AES-256 locked)",
+                        ui.get_restore_zip_text(),
+                        count
+                    )
+                }
+            } else if is_thai(ui) {
                 format!("เปิดไฟล์ {} แล้ว ({} ไฟล์)", ui.get_restore_zip_text(), count)
             } else {
                 format!("Opened {} ({} files)", ui.get_restore_zip_text(), count)
             };
-            set_status(ui, msg, false);
+            set_status(ui, msg, res.wrong_password);
         }
         Err(err) => set_status(ui, err, true),
     }
@@ -430,11 +499,14 @@ fn reconcile_restore_live(ui: &AppWindow, state: &mut AppState) -> bool {
         }
     };
 
-    let Ok((_manifest, updated_entries)) =
-        inspect_zip_for_restore(zip_path, state.restore_target_dir.as_deref())
-    else {
+    let Ok(res) = inspect_zip_for_restore_with_password(
+        zip_path,
+        state.restore_target_dir.as_deref(),
+        state.restore_password.as_deref(),
+    ) else {
         return false;
     };
+    let updated_entries = res.entries;
 
     let updated_rel_paths: Vec<String> = updated_entries
         .iter()
@@ -448,7 +520,11 @@ fn reconcile_restore_live(ui: &AppWindow, state: &mut AppState) -> bool {
 
     let was_missing = state.restore_zip_missing;
     state.restore_zip_missing = false;
+    state.restore_locked = res.password_required;
     ui.set_restore_zip_missing(false);
+    ui.set_restore_zip_encrypted(res.is_encrypted);
+    ui.set_restore_zip_locked(res.password_required);
+    ui.set_restore_zip_wrong_password(res.wrong_password);
 
     let mode = ui.get_restore_select_mode();
     state.restore_checked = updated_entries
@@ -487,7 +563,7 @@ fn reconcile_restore_live(ui: &AppWindow, state: &mut AppState) -> bool {
 
 fn load_zip_into_restore(ui: &AppWindow, state: &mut AppState, zip_path: PathBuf) {
     let existing = state.restore_target_dir.clone();
-    inspect_and_apply_restore(ui, state, zip_path, existing);
+    inspect_and_apply_restore(ui, state, zip_path, existing, None);
 }
 
 fn set_restore_target_folder(ui: &AppWindow, state: &mut AppState, target: PathBuf) {
@@ -496,13 +572,16 @@ fn set_restore_target_folder(ui: &AppWindow, state: &mut AppState, target: PathB
     ui.set_restore_target_text(display.clone().into());
 
     if let Some(zip_path) = state.restore_zip_path.clone() {
-        inspect_and_apply_restore(ui, state, zip_path, Some(target));
-        let msg = if is_thai(ui) {
-            format!("เปลี่ยนโฟลเดอร์ปลายทาง: {}", display)
-        } else {
-            format!("Restore target updated: {}", display)
-        };
-        set_status(ui, msg, false);
+        let existing_pw = state.restore_password.clone();
+        inspect_and_apply_restore(ui, state, zip_path, Some(target), existing_pw.as_deref());
+        if !state.restore_locked {
+            let msg = if is_thai(ui) {
+                format!("เปลี่ยนโฟลเดอร์ปลายทาง: {}", display)
+            } else {
+                format!("Restore target updated: {}", display)
+            };
+            set_status(ui, msg, false);
+        }
     } else {
         let rel_paths: Vec<String> = state
             .restore_entries
@@ -908,6 +987,11 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Detect Windows System Theme on startup
     Theme::get(&ui).set_dark_mode(is_system_dark_mode());
+    {
+        let i18n = I18n::get(&ui);
+        i18n.set_macos(cfg!(target_os = "macos"));
+        i18n.set_linux(cfg!(all(unix, not(target_os = "macos"))));
+    }
 
     // Optional CLI startup path: `envori.exe <folder-or-zip>`
     if let Some(startup_arg) = std::env::args().skip(1).find(|a| !a.starts_with('-')) {
@@ -1252,8 +1336,10 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             let default_dir = src.parent().unwrap_or(&src);
             let output_zip = default_dir.join(&file_name);
+            let passphrase = ui.get_pack_password().to_string();
+            let encrypted = !passphrase.is_empty();
 
-            match pack_env_files(&src, &selected, &output_zip) {
+            match pack_env_files_with_options(&src, &selected, &output_zip, Some(&passphrase)) {
                 Ok(manifest) => {
                     let size = std::fs::metadata(&output_zip).map(|m| m.len()).unwrap_or(0);
                     let tree = build_tree_lines(&selected, &manifest.project_name).join("\n");
@@ -1262,6 +1348,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     st.last_zip_path = Some(output_zip);
                     ui.set_last_zip_path(clean_zip.clone().into());
                     ui.set_last_zip_dir(clean_dir.into());
+                    ui.set_last_zip_encrypted(encrypted);
                     ui.set_last_zip_summary(
                         if is_thai(&ui) {
                             format!(
@@ -1284,7 +1371,13 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_active_screen(2);
                     let thai = is_thai(&ui);
                     let status = if thai {
-                        format!("บันทึกแล้ว {}", clean_zip)
+                        if encrypted {
+                            format!("บันทึกไฟล์เข้ารหัส AES-256 แล้ว {}", clean_zip)
+                        } else {
+                            format!("บันทึกแล้ว {}", clean_zip)
+                        }
+                    } else if encrypted {
+                        format!("Saved AES-256 encrypted archive {}", clean_zip)
                     } else {
                         format!("Saved {}", clean_zip)
                     };
@@ -1330,9 +1423,15 @@ fn main() -> Result<(), slint::PlatformError> {
             match copy_file_to_clipboard(zip_path) {
                 Ok(()) => {
                     let msg = if thai {
-                        "คัดลอกไฟล์ .zip ลงคลิปบอร์ดแล้ว (กด Ctrl+V เพื่อวาง)"
+                        if cfg!(target_os = "macos") {
+                            "คัดลอกไฟล์ .zip ลงคลิปบอร์ดแล้ว (กด Cmd+V เพื่อวาง)"
+                        } else {
+                            "คัดลอกไฟล์ .zip ลงคลิปบอร์ดแล้ว (กด Ctrl+V เพื่อวาง)"
+                        }
+                    } else if cfg!(target_os = "macos") {
+                        "Copied archive file to clipboard (Cmd+V to paste)"
                     } else {
-                        "Copied archive file to clipboard"
+                        "Copied archive file to clipboard (Ctrl+V to paste)"
                     };
                     set_status(&ui, msg, false);
                 }
@@ -1376,9 +1475,9 @@ fn main() -> Result<(), slint::PlatformError> {
             match open_in_explorer(&path) {
                 Ok(opened) => {
                     let msg = if thai {
-                        format!("เปิดใน Explorer: {}", opened)
+                        format!("เปิดโฟลเดอร์แล้ว: {}", opened)
                     } else {
-                        format!("Opened in Explorer: {}", opened)
+                        format!("Revealed: {}", opened)
                     };
                     set_status(&ui, msg, false);
                 }
@@ -1398,9 +1497,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 match open_in_explorer(zip_path) {
                     Ok(opened) => {
                         let msg = if thai {
-                            format!("เปิดใน Explorer: {}", opened)
+                            format!("เปิดโฟลเดอร์แล้ว: {}", opened)
                         } else {
-                            format!("Opened in Explorer: {}", opened)
+                            format!("Revealed: {}", opened)
                         };
                         set_status(&ui, msg, false);
                     }
@@ -1559,6 +1658,23 @@ fn main() -> Result<(), slint::PlatformError> {
         let ui_weak = ui.as_weak();
         let state = Rc::clone(&state);
         let live_watcher = Rc::clone(&live_watcher);
+        ui.on_unlock_restore_zip(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            let Some(zip_path) = st.restore_zip_path.clone() else {
+                return;
+            };
+            let pw = ui.get_restore_password().to_string();
+            let target = st.restore_target_dir.clone();
+            inspect_and_apply_restore(&ui, &mut st, zip_path, target, Some(&pw));
+            live_watcher.borrow_mut().sync_targets(&st);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        let live_watcher = Rc::clone(&live_watcher);
         ui.on_run_restore(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             let mut st = state.borrow_mut();
@@ -1572,6 +1688,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 set_status(&ui, msg, true);
                 return;
             };
+            if st.restore_locked {
+                let msg = if thai {
+                    "กรุณาปลดล็อกไฟล์ .zip ด้วยรหัสผ่านก่อนคืนค่า"
+                } else {
+                    "Unlock the AES-256 archive with its passphrase first."
+                };
+                set_status(&ui, msg, true);
+                return;
+            }
             let Some(target) = st.restore_target_dir.clone() else {
                 let msg = if thai {
                     "กรุณาเลือกโฟลเดอร์ปลายทางก่อน"
@@ -1594,29 +1719,43 @@ fn main() -> Result<(), slint::PlatformError> {
                 })
                 .collect();
             let overwrite = ui.get_overwrite_existing();
-            match restore_env_files(&zip_path, &target, &selected, overwrite) {
-                Ok(count) => {
+            let backup_before_overwrite = ui.get_backup_before_overwrite();
+            match restore_env_files_with_options(
+                &zip_path,
+                &target,
+                &selected,
+                overwrite,
+                st.restore_password.as_deref(),
+                backup_before_overwrite,
+            ) {
+                Ok(outcome) => {
+                    let count = outcome.restored_count;
                     let display = clean_display_path(&target);
                     reconcile_restore_live(&ui, &mut st);
                     live_watcher.borrow_mut().sync_targets(&st);
-                    let msg = if thai {
-                        format!("คืนค่าแล้ว {} ไฟล์ ไปยัง {}", count, display)
-                    } else {
-                        format!("Restored {} files into {}", count, display)
-                    };
-                    set_status(&ui, msg, false);
-                    if ui.get_os_notifications_enabled() {
-                        if thai {
-                            send_os_notification(
-                                "คืนค่าเสร็จสิ้น",
-                                &format!("คืนค่าแล้ว {} ไฟล์ ไปยัง {}", count, display),
-                            );
-                        } else {
-                            send_os_notification(
-                                "Restore complete",
-                                &format!("Restored {} files into {}", count, display),
-                            );
+                    let backup_note = outcome
+                        .backup_zip_path
+                        .as_ref()
+                        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
+                    let msg = match (thai, backup_note) {
+                        (true, Some(b)) => {
+                            format!("คืนค่าแล้ว {} ไฟล์ ไปยัง {} (สำรองเดิมที่ {})", count, display, b)
                         }
+                        (true, None) => format!("คืนค่าแล้ว {} ไฟล์ ไปยัง {}", count, display),
+                        (false, Some(b)) => format!(
+                            "Restored {} files into {} (backup saved: {})",
+                            count, display, b
+                        ),
+                        (false, None) => format!("Restored {} files into {}", count, display),
+                    };
+                    set_status(&ui, msg.clone(), false);
+                    if ui.get_os_notifications_enabled() {
+                        let title = if thai {
+                            "คืนค่าเสร็จสิ้น"
+                        } else {
+                            "Restore complete"
+                        };
+                        send_os_notification(title, &msg);
                     }
                 }
                 Err(err) => set_status(&ui, err, true),

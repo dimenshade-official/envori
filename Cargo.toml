@@ -18,6 +18,9 @@ notify = { version = "8.2", default-features = false }
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+notify = { version = "8.2", features = ["macos_fsevent"] }
+
 [build-dependencies]
 slint-build = "1.19"
 

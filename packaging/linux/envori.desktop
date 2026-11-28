@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Envori
+GenericName=Environment Archive Manager
+Comment=Safely pack, encrypt, inspect diffs, and restore .env files across repositories
+Exec=envori %f
+Icon=envori
+Terminal=false
+Categories=Development;Utility;Security;
+Keywords=env;dotenv;secret;monorepo;archive;diff;
+StartupWMClass=envori

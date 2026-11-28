@@ -7,11 +7,13 @@ use std::time::UNIX_EPOCH;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 use walkdir::{DirEntry, WalkDir};
+use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
+use zip::{AesMode, CompressionMethod, ZipArchive, ZipWriter};
 
 pub const MANIFEST_FILENAME: &str = "env_manifest.json";
 pub const README_FILENAME: &str = "README_ENV_PATHS.txt";
+pub const BACKUP_DIR_NAME: &str = ".envori-backups";
 
 const EXCLUDED_DIRS: &[&str] = &[
     "node_modules",
@@ -29,6 +31,7 @@ const EXCLUDED_DIRS: &[&str] = &[
     ".turbo",
     ".cache",
     "target",
+    BACKUP_DIR_NAME,
 ];
 
 #[derive(Debug, Clone)]
@@ -89,7 +92,7 @@ pub struct FormattedDiffRow {
     pub change_hint: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EnvManifest {
     pub project_name: String,
     pub created_at: String,
@@ -97,7 +100,7 @@ pub struct EnvManifest {
     pub files: Vec<ManifestFile>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ManifestFile {
     pub relative_path: String,
     pub size_bytes: u64,
@@ -490,6 +493,15 @@ pub fn pack_env_files(
     selected_rel_paths: &[String],
     output_zip: &Path,
 ) -> Result<EnvManifest, String> {
+    pack_env_files_with_options(source_dir, selected_rel_paths, output_zip, None)
+}
+
+pub fn pack_env_files_with_options(
+    source_dir: &Path,
+    selected_rel_paths: &[String],
+    output_zip: &Path,
+    passphrase: Option<&str>,
+) -> Result<EnvManifest, String> {
     if !source_dir.is_dir() {
         return Err(format!(
             "Source directory not found: {}",
@@ -516,7 +528,13 @@ pub fn pack_env_files(
 
     let file = File::create(output_zip).map_err(|e| e.to_string())?;
     let mut zip = ZipWriter::new(file);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let active_pw = passphrase.filter(|p| !p.is_empty());
+    let options = match active_pw {
+        Some(pw) => SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Deflated)
+            .with_aes_encryption(AesMode::Aes256, pw),
+        None => SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+    };
 
     let mut manifest_files = Vec::new();
     let mut sorted_paths = selected_rel_paths.to_vec();
@@ -947,45 +965,179 @@ pub fn compute_restore_fingerprint(
     (zip_stamp, target_stamps)
 }
 
+#[derive(Debug, Clone)]
+pub struct RestoreInspectResult {
+    pub manifest: Option<EnvManifest>,
+    pub entries: Vec<RestoreEntry>,
+    pub is_encrypted: bool,
+    pub password_required: bool,
+    pub wrong_password: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct RestoreOutcome {
+    pub restored_count: usize,
+    pub backup_zip_path: Option<PathBuf>,
+}
+
+fn target_dest_path(target_dir: Option<&Path>, rel: &str) -> Option<PathBuf> {
+    target_dir.map(|base| {
+        let mut p = base.to_path_buf();
+        for seg in rel.split('/') {
+            p.push(seg);
+        }
+        p
+    })
+}
+
+fn read_archive_entry_bytes(
+    archive: &mut ZipArchive<File>,
+    idx: usize,
+    encrypted: bool,
+    password: Option<&[u8]>,
+) -> Result<Vec<u8>, ZipError> {
+    let mut entry = if encrypted {
+        let pw = password
+            .filter(|b| !b.is_empty())
+            .ok_or(ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED))?;
+        archive.by_index_decrypt(idx, pw)?
+    } else {
+        archive.by_index(idx)?
+    };
+    let mut buf = Vec::new();
+    entry.read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+fn is_password_auth_error(err: &ZipError) -> bool {
+    match err {
+        ZipError::InvalidPassword => true,
+        ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED) => true,
+        ZipError::Io(io_err) => {
+            let msg = io_err.to_string().to_lowercase();
+            msg.contains("password")
+                || msg.contains("authentication")
+                || msg.contains("invalid hmac")
+        }
+        _ => false,
+    }
+}
+
 pub fn inspect_zip_for_restore(
     zip_path: &Path,
     target_dir: Option<&Path>,
 ) -> Result<(Option<EnvManifest>, Vec<RestoreEntry>), String> {
+    let res = inspect_zip_for_restore_with_password(zip_path, target_dir, None)?;
+    if res.password_required {
+        return Err("Archive is encrypted with AES-256. Enter a password to inspect.".to_string());
+    }
+    Ok((res.manifest, res.entries))
+}
+
+pub fn inspect_zip_for_restore_with_password(
+    zip_path: &Path,
+    target_dir: Option<&Path>,
+    password: Option<&str>,
+) -> Result<RestoreInspectResult, String> {
     let file = File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
 
-    let mut manifest: Option<EnvManifest> = None;
-    if let Ok(mut mf) = archive.by_name(MANIFEST_FILENAME) {
-        let mut buf = String::new();
-        if mf.read_to_string(&mut buf).is_ok() {
-            manifest = serde_json::from_str(&buf).ok();
-        }
-    }
+    let mut is_encrypted = false;
+    let mut manifest_meta: Option<(usize, bool)> = None;
+    let mut file_metas: Vec<(usize, String, bool)> = Vec::new();
 
-    let mut entries = Vec::new();
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let entry = archive.by_index_raw(i).map_err(|e| e.to_string())?;
         if entry.is_dir() {
             continue;
         }
         let name = entry.name().map_err(|e| e.to_string())?.replace('\\', "/");
-        if name == MANIFEST_FILENAME || name == README_FILENAME {
-            continue;
-        }
         if !is_safe_relative_path(&name) {
             return Err(format!("Unsafe zip entry path detected: {}", name));
         }
+        let encrypted = entry.encrypted();
+        is_encrypted |= encrypted;
 
-        let mut incoming_text = String::new();
-        let _ = entry.read_to_string(&mut incoming_text);
+        if name == MANIFEST_FILENAME {
+            manifest_meta = Some((i, encrypted));
+            continue;
+        }
+        if name == README_FILENAME {
+            continue;
+        }
+        file_metas.push((i, name, encrypted));
+    }
 
-        let existing_path = target_dir.map(|base| {
-            let mut p = base.to_path_buf();
-            for seg in name.split('/') {
-                p.push(seg);
-            }
-            p
+    let make_locked_entries = || -> Vec<RestoreEntry> {
+        let mut locked: Vec<RestoreEntry> = file_metas
+            .iter()
+            .map(|(_, name, _)| {
+                let exists = target_dest_path(target_dir, name).is_some_and(|p| p.exists());
+                RestoreEntry {
+                    relative_path: name.clone(),
+                    exists,
+                    diff_lines: Vec::new(),
+                }
+            })
+            .collect();
+        locked.sort_by(|a, b| {
+            a.relative_path
+                .to_lowercase()
+                .cmp(&b.relative_path.to_lowercase())
         });
+        locked
+    };
+
+    let active_pw = password.filter(|p| !p.is_empty()).map(|p| p.as_bytes());
+    if is_encrypted && active_pw.is_none() {
+        return Ok(RestoreInspectResult {
+            manifest: None,
+            entries: make_locked_entries(),
+            is_encrypted: true,
+            password_required: true,
+            wrong_password: false,
+        });
+    }
+
+    let mut manifest: Option<EnvManifest> = None;
+    if let Some((mf_idx, mf_encrypted)) = manifest_meta {
+        match read_archive_entry_bytes(&mut archive, mf_idx, mf_encrypted, active_pw) {
+            Ok(bytes) => {
+                if let Ok(text) = String::from_utf8(bytes) {
+                    manifest = serde_json::from_str(&text).ok();
+                }
+            }
+            Err(err) if mf_encrypted && is_password_auth_error(&err) => {
+                return Ok(RestoreInspectResult {
+                    manifest: None,
+                    entries: make_locked_entries(),
+                    is_encrypted: true,
+                    password_required: true,
+                    wrong_password: true,
+                });
+            }
+            Err(_) => {}
+        }
+    }
+
+    let mut entries = Vec::with_capacity(file_metas.len());
+    for (idx, name, encrypted) in &file_metas {
+        let bytes = match read_archive_entry_bytes(&mut archive, *idx, *encrypted, active_pw) {
+            Ok(b) => b,
+            Err(err) if *encrypted && is_password_auth_error(&err) => {
+                return Ok(RestoreInspectResult {
+                    manifest: None,
+                    entries: make_locked_entries(),
+                    is_encrypted: true,
+                    password_required: true,
+                    wrong_password: true,
+                });
+            }
+            Err(err) => return Err(err.to_string()),
+        };
+
+        let incoming_text = String::from_utf8_lossy(&bytes).into_owned();
+        let existing_path = target_dest_path(target_dir, name);
         let exists = existing_path.as_ref().is_some_and(|p| p.exists());
         let existing_text = existing_path
             .as_ref()
@@ -994,7 +1146,7 @@ pub fn inspect_zip_for_restore(
 
         let diff_lines = compute_key_diff(&incoming_text, existing_text.as_deref());
         entries.push(RestoreEntry {
-            relative_path: name,
+            relative_path: name.clone(),
             exists,
             diff_lines,
         });
@@ -1005,7 +1157,41 @@ pub fn inspect_zip_for_restore(
             .to_lowercase()
             .cmp(&b.relative_path.to_lowercase())
     });
-    Ok((manifest, entries))
+    Ok(RestoreInspectResult {
+        manifest,
+        entries,
+        is_encrypted,
+        password_required: false,
+        wrong_password: false,
+    })
+}
+
+fn next_backup_zip_path(backup_dir: &Path) -> PathBuf {
+    let now = OffsetDateTime::now_utc();
+    let stamp = format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second()
+    );
+    let base = backup_dir.join(format!("envori-backup-{}.zip", stamp));
+    if !base.exists() {
+        return base;
+    }
+    for seq in 1..1000u32 {
+        let candidate = backup_dir.join(format!("envori-backup-{}-{}.zip", stamp, seq));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    backup_dir.join(format!(
+        "envori-backup-{}-{}.zip",
+        stamp,
+        std::process::id()
+    ))
 }
 
 pub fn restore_env_files(
@@ -1014,19 +1200,38 @@ pub fn restore_env_files(
     selected_rel_paths: &[String],
     overwrite: bool,
 ) -> Result<usize, String> {
+    restore_env_files_with_options(
+        zip_path,
+        target_dir,
+        selected_rel_paths,
+        overwrite,
+        None,
+        false,
+    )
+    .map(|out| out.restored_count)
+}
+
+pub fn restore_env_files_with_options(
+    zip_path: &Path,
+    target_dir: &Path,
+    selected_rel_paths: &[String],
+    overwrite: bool,
+    password: Option<&str>,
+    backup_before_overwrite: bool,
+) -> Result<RestoreOutcome, String> {
     let file = File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
-    fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
 
     let selected: BTreeSet<&str> = selected_rel_paths.iter().map(|s| s.as_str()).collect();
-    let mut restored_count = 0usize;
+    let active_pw = password.filter(|p| !p.is_empty()).map(|p| p.as_bytes());
+    let mut pending_writes: Vec<(PathBuf, String, Vec<u8>)> = Vec::new();
 
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        if entry.is_dir() {
+        let raw = archive.by_index_raw(i).map_err(|e| e.to_string())?;
+        if raw.is_dir() {
             continue;
         }
-        let name = entry.name().map_err(|e| e.to_string())?.replace('\\', "/");
+        let name = raw.name().map_err(|e| e.to_string())?.replace('\\', "/");
         if name == MANIFEST_FILENAME || name == README_FILENAME || !selected.contains(name.as_str())
         {
             continue;
@@ -1034,26 +1239,71 @@ pub fn restore_env_files(
         if !is_safe_relative_path(&name) {
             return Err(format!("Unsafe zip entry path detected: {}", name));
         }
+        let encrypted = raw.encrypted();
+        drop(raw);
 
-        let mut dest = target_dir.to_path_buf();
-        for seg in name.split('/') {
-            dest.push(seg);
-        }
-
+        let dest = target_dest_path(Some(target_dir), &name).expect("target_dir provided");
         if dest.exists() && !overwrite {
             continue;
         }
+
+        let buf = match read_archive_entry_bytes(&mut archive, i, encrypted, active_pw) {
+            Ok(b) => b,
+            Err(err) if encrypted && is_password_auth_error(&err) => {
+                return Err(if active_pw.is_none() {
+                    "Archive is encrypted. Unlock with password before restoring.".to_string()
+                } else {
+                    "Incorrect archive password.".to_string()
+                });
+            }
+            Err(err) => return Err(err.to_string()),
+        };
+        pending_writes.push((dest, name, buf));
+    }
+
+    fs::create_dir_all(target_dir).map_err(|e| e.to_string())?;
+
+    let mut backup_zip_path = None;
+    if overwrite && backup_before_overwrite {
+        let existing_to_backup: Vec<(&Path, &str)> = pending_writes
+            .iter()
+            .filter(|(dest, _, _)| dest.is_file())
+            .map(|(dest, rel, _)| (dest.as_path(), rel.as_str()))
+            .collect();
+
+        if !existing_to_backup.is_empty() {
+            let backup_dir = target_dir.join(BACKUP_DIR_NAME);
+            fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
+            let backup_path = next_backup_zip_path(&backup_dir);
+            let backup_file = File::create(&backup_path).map_err(|e| e.to_string())?;
+            let mut backup_zip = ZipWriter::new(backup_file);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+
+            for (existing_file, rel) in existing_to_backup {
+                let bytes = fs::read(existing_file).map_err(|e| e.to_string())?;
+                backup_zip
+                    .start_file(rel, opts)
+                    .map_err(|e| e.to_string())?;
+                backup_zip.write_all(&bytes).map_err(|e| e.to_string())?;
+            }
+            backup_zip.finish().map_err(|e| e.to_string())?;
+            backup_zip_path = Some(backup_path);
+        }
+    }
+
+    let mut restored_count = 0usize;
+    for (dest, _, buf) in &pending_writes {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-
-        let mut buf = Vec::new();
-        entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-        fs::write(&dest, &buf).map_err(|e| e.to_string())?;
+        fs::write(dest, buf).map_err(|e| e.to_string())?;
         restored_count += 1;
     }
 
-    Ok(restored_count)
+    Ok(RestoreOutcome {
+        restored_count,
+        backup_zip_path,
+    })
 }
 
 #[cfg(test)]
@@ -1294,6 +1544,96 @@ mod tests {
         let fp3 = compute_pack_tree_fingerprint(&root, false).unwrap();
         assert_eq!(fp3.len(), 1);
         assert_ne!(fp1, fp3);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_aes256_encrypted_pack_inspect_and_restore() {
+        let root = temp_dir("aes256_zip");
+        let src = root.join("vault-app");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join(".env"), "PORT=4000\nAPI_KEY=aes_secret_token\n").unwrap();
+
+        let zip_path = root.join("locked.zip");
+        let selected = vec![".env".to_string()];
+        let manifest = pack_env_files_with_options(&src, &selected, &zip_path, Some("hunter2!"))
+            .expect("pack encrypted");
+        assert_eq!(manifest.total_files, 1);
+
+        let target = root.join("target");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join(".env"), "PORT=3000\nAPI_KEY=old_token\n").unwrap();
+
+        // Missing password prompts lock state without failing
+        let locked = inspect_zip_for_restore_with_password(&zip_path, Some(&target), None).unwrap();
+        assert!(locked.is_encrypted);
+        assert!(locked.password_required);
+        assert!(!locked.wrong_password);
+        assert_eq!(locked.entries.len(), 1);
+        assert!(locked.entries[0].exists);
+        assert!(locked.entries[0].diff_lines.is_empty());
+
+        // Wrong password sets wrong_password flag safely
+        let bad =
+            inspect_zip_for_restore_with_password(&zip_path, Some(&target), Some("nope")).unwrap();
+        assert!(bad.is_encrypted);
+        assert!(bad.password_required);
+        assert!(bad.wrong_password);
+
+        // Correct password unlocks manifest + diffs
+        let unlocked =
+            inspect_zip_for_restore_with_password(&zip_path, Some(&target), Some("hunter2!"))
+                .unwrap();
+        assert!(unlocked.is_encrypted);
+        assert!(!unlocked.password_required);
+        assert!(!unlocked.wrong_password);
+        assert_eq!(unlocked.manifest.unwrap().project_name, "vault-app");
+        assert!(unlocked.entries[0]
+            .diff_lines
+            .iter()
+            .any(|d| d.key == "API_KEY" && d.kind == DiffKind::Changed));
+
+        // Restore with wrong password fails before modifying disk
+        assert!(restore_env_files_with_options(
+            &zip_path,
+            &target,
+            &selected,
+            true,
+            Some("wrong"),
+            false,
+        )
+        .is_err());
+        assert_eq!(
+            fs::read_to_string(target.join(".env")).unwrap(),
+            "PORT=3000\nAPI_KEY=old_token\n"
+        );
+
+        // Restore with correct password + backup writes new file and preserves old one
+        let outcome = restore_env_files_with_options(
+            &zip_path,
+            &target,
+            &selected,
+            true,
+            Some("hunter2!"),
+            true,
+        )
+        .unwrap();
+        assert_eq!(outcome.restored_count, 1);
+        let backup_zip = outcome.backup_zip_path.expect("backup zip expected");
+        assert!(backup_zip.exists());
+        assert_eq!(
+            fs::read_to_string(target.join(".env")).unwrap(),
+            "PORT=4000\nAPI_KEY=aes_secret_token\n"
+        );
+
+        // Inspect backup zip verifies pre-overwrite file was preserved
+        let (_, backup_entries) = inspect_zip_for_restore(&backup_zip, None).unwrap();
+        assert_eq!(backup_entries.len(), 1);
+        assert!(backup_entries[0]
+            .diff_lines
+            .iter()
+            .any(|d| d.key == "API_KEY" && d.new_value.as_deref() == Some("old_token")));
 
         let _ = fs::remove_dir_all(&root);
     }

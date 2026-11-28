@@ -261,10 +261,12 @@ fn main() -> Result<(), slint::PlatformError> {
         save_snapshot(&ui, &out_dir, "09_pack_repo_dropdown_dark");
         ui.set_open_pack_dropdown(0);
 
-        // 4. Success / Created Dark
+        // 4. Success / Created Dark (AES-256 protected)
         ui.set_status_message("".into());
+        ui.set_last_zip_encrypted(true);
         ui.set_active_screen(2);
         save_snapshot(&ui, &out_dir, "04_success_dark");
+        ui.set_last_zip_encrypted(false);
 
         // 5. Populated Restore Dark + Pack Light
         let pop_src = tmp_root.join("monorepo-app");
@@ -320,6 +322,16 @@ fn main() -> Result<(), slint::PlatformError> {
         load_restore_view(&ui, &pop_zip, &pop_target, false);
         save_snapshot(&ui, &out_dir, "11_restore_diff_visible_dark");
 
+        // Showcase AES-256 Locked Archive prompt on Restore screen
+        ui.set_restore_zip_encrypted(true);
+        ui.set_restore_zip_locked(true);
+        ui.set_restore_zip_wrong_password(false);
+        ui.set_restore_password("".into());
+        ui.set_status_message("Opened monorepo-envs.zip (2 files, AES-256 locked)".into());
+        save_snapshot(&ui, &out_dir, "13_restore_locked_dark");
+        ui.set_restore_zip_encrypted(false);
+        ui.set_restore_zip_locked(false);
+
         // Showcase floating Tools & Preferences Popover over Pack workspace
         let (_ec, _) = load_pack_view(&ui, &example_dir, "example-project-envs");
         ui.set_status_message("".into());
@@ -341,10 +353,15 @@ fn main() -> Result<(), slint::PlatformError> {
         Theme::get(&ui).set_dark_mode(false);
         ui.set_theme_mode(1);
         ui.set_active_screen(1);
-        save_snapshot(&ui, &out_dir, "05_pack_light");
 
-        let _ = fs::remove_dir_all(&tmp_root);
-        let _ = slint::quit_event_loop();
+        let ui_weak_light = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(260), move || {
+            if let Some(ui) = ui_weak_light.upgrade() {
+                save_snapshot(&ui, &out_dir, "05_pack_light");
+            }
+            let _ = fs::remove_dir_all(&tmp_root);
+            let _ = slint::quit_event_loop();
+        });
     });
 
     ui.run()

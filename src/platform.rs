@@ -1,6 +1,4 @@
 use std::path::{Path, PathBuf};
-
-#[cfg(target_os = "windows")]
 use std::process::Command;
 
 /// Returns a clean user-facing display path without the Windows `\\?\` UNC verbatim prefix.
@@ -178,6 +176,68 @@ mod win_clipboard {
     }
 }
 
+pub fn escape_applescript_string(input: &str) -> String {
+    input.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+pub fn path_to_file_uri(path: &Path) -> String {
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let raw = abs.to_string_lossy().replace('\\', "/");
+    let mut encoded = String::with_capacity(raw.len() + 8);
+    encoded.push_str("file://");
+    if !raw.starts_with('/') {
+        encoded.push('/');
+    }
+    for byte in raw.as_bytes() {
+        match *byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' | b':' => {
+                encoded.push(*byte as char)
+            }
+            b => {
+                use std::fmt::Write as _;
+                let _ = write!(encoded, "%{:02X}", b);
+            }
+        }
+    }
+    encoded
+}
+
+#[cfg(unix)]
+fn pipe_to_first_available_cmd(cmds: &[(&str, &[&str])], data: &[u8]) -> Result<(), String> {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let mut last_err = None;
+    for (prog, args) in cmds {
+        match Command::new(prog)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(mut child) => {
+                if let Some(mut stdin) = child.stdin.take() {
+                    if stdin.write_all(data).is_ok() {
+                        drop(stdin);
+                        if child.wait().is_ok_and(|s| s.success()) {
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+            Err(err) => {
+                last_err = Some(err.to_string());
+            }
+        }
+    }
+    let names: Vec<&str> = cmds.iter().map(|(p, _)| *p).collect();
+    Err(format!(
+        "Clipboard tool unavailable ({}): {}",
+        names.join("/"),
+        last_err.unwrap_or_else(|| "command failed".to_string())
+    ))
+}
+
 pub fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     if text.trim().is_empty() {
         return Err("Nothing to copy.".to_string());
@@ -186,22 +246,56 @@ pub fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     {
         win_clipboard::copy_text(text)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = text;
-        Err("Text clipboard helper is only implemented on Windows.".to_string())
+        pipe_to_first_available_cmd(&[("pbcopy", &[])], text.as_bytes())
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        pipe_to_first_available_cmd(
+            &[
+                ("wl-copy", &[]),
+                ("xclip", &["-selection", "clipboard"]),
+                ("xsel", &["--clipboard", "--input"]),
+            ],
+            text.as_bytes(),
+        )
     }
 }
 
 pub fn copy_file_to_clipboard(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("File not found: {}", path.display()));
+    }
     #[cfg(target_os = "windows")]
     {
         win_clipboard::copy_file(path)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = path;
-        Err("File drop clipboard helper is only implemented on Windows.".to_string())
+        let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let escaped = escape_applescript_string(&canonical.to_string_lossy());
+        let script = format!("set the clipboard to POSIX file \"{}\"", escaped);
+        let status = Command::new("osascript")
+            .args(["-e", &script])
+            .status()
+            .map_err(|e| format!("Failed to invoke osascript: {}", e))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("macOS clipboard script exited with failure.".to_string())
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let uri_list = format!("{}\r\n", path_to_file_uri(path));
+        pipe_to_first_available_cmd(
+            &[
+                ("wl-copy", &["--type", "text/uri-list"]),
+                ("xclip", &["-selection", "clipboard", "-t", "text/uri-list"]),
+            ],
+            uri_list.as_bytes(),
+        )
     }
 }
 
@@ -226,9 +320,35 @@ pub fn open_in_explorer(path: &Path) -> Result<String, String> {
         }
         Ok(clean)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = is_file;
+        if is_file {
+            Command::new("open")
+                .args(["-R", &clean])
+                .spawn()
+                .map_err(|e| format!("Failed to open Finder: {}", e))?;
+        } else {
+            Command::new("open")
+                .arg(&clean)
+                .spawn()
+                .map_err(|e| format!("Failed to open Finder: {}", e))?;
+        }
+        Ok(clean)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let open_target = if is_file {
+            target
+                .parent()
+                .map(clean_display_path)
+                .unwrap_or_else(|| clean.clone())
+        } else {
+            clean.clone()
+        };
+        Command::new("xdg-open")
+            .arg(&open_target)
+            .spawn()
+            .map_err(|e| format!("Failed to open file manager: {}", e))?;
         Ok(clean)
     }
 }
@@ -329,12 +449,24 @@ pub fn send_os_notification(title: &str, body: &str) {
                 .output();
         });
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let esc_body = escape_applescript_string(body);
+        let esc_title = escape_applescript_string(title);
+        let script = format!(
+            "display notification \"{}\" with title \"{}\"",
+            esc_body, esc_title
+        );
+        std::thread::spawn(move || {
+            let _ = Command::new("osascript").args(["-e", &script]).output();
+        });
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         let title_owned = title.to_string();
         let body_owned = body.to_string();
         std::thread::spawn(move || {
-            let _ = std::process::Command::new("notify-send")
+            let _ = Command::new("notify-send")
                 .args(["-a", "Envori", &title_owned, &body_owned])
                 .output();
         });
@@ -437,5 +569,16 @@ mod tests {
         let script = build_windows_toast_script("Envori", "Saved <test> & 'งาน'.zip");
         assert!(script.contains("&lt;test&gt; &amp; &apos;งาน&apos;.zip"));
         assert!(script.contains("Saved <test> & ''งาน''.zip"));
+    }
+
+    #[test]
+    fn test_cross_platform_helpers() {
+        assert_eq!(
+            escape_applescript_string(r#"a\b "quote""#),
+            r#"a\\b \"quote\""#
+        );
+        let uri = path_to_file_uri(Path::new("dir/my env archive.zip"));
+        assert!(uri.starts_with("file://"));
+        assert!(uri.contains("my%20env%20archive.zip"));
     }
 }

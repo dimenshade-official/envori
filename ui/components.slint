@@ -36,6 +36,8 @@ export global Theme {
 
 export global I18n {
     in-out property <bool> thai: false;
+    in-out property <bool> macos: false;
+    in-out property <bool> linux: false;
 
     out property <string> tab-pack: thai ? "แพ็กไฟล์" : "Pack";
     out property <string> tab-restore: thai ? "คืนค่า" : "Restore";
@@ -48,7 +50,7 @@ export global I18n {
 
     out property <string> copy-path: thai ? "คัดลอก Path" : "Copy Path";
     out property <string> copy-dir: thai ? "คัดลอกโฟลเดอร์" : "Copy Dir";
-    out property <string> explorer: thai ? "เปิดโฟลเดอร์" : "Explorer";
+    out property <string> explorer: thai ? (macos ? "เปิดใน Finder" : "เปิดโฟลเดอร์") : (macos ? "Finder" : (linux ? "Folder" : "Explorer"));
     out property <string> switch-folder: thai ? "เปลี่ยน..." : "Switch...";
     out property <string> live-badge: thai ? "สด" : "Live";
 
@@ -58,7 +60,7 @@ export global I18n {
     out property <string> select-all: thai ? "เลือกทั้งหมด" : "Select All";
     out property <string> clear: thai ? "ล้าง" : "Clear";
     out property <string> no-matching-files: thai ? "ไม่พบไฟล์ .env ที่ตรงกับตัวกรอง" : "No .env files match current filters";
-    out property <string> pack-key-hints: thai ? "↑↓ เลื่อน  /  Space เลือก  /  Ctrl+F ค้นหา" : "↑↓ Navigate  /  Space Toggle  /  Ctrl+F Search";
+    out property <string> pack-key-hints: thai ? ("↑↓ เลื่อน  /  Space เลือก  /  " + (macos ? "Cmd+F" : "Ctrl+F") + " ค้นหา") : ("↑↓ Navigate  /  Space Toggle  /  " + (macos ? "Cmd+F" : "Ctrl+F") + " Search");
 
     out property <string> quick-peek: thai ? "ตัวอย่างไฟล์" : "Quick Peek";
     out property <string> masked: thai ? "ซ่อนค่า" : "Masked";
@@ -67,6 +69,8 @@ export global I18n {
     out property <string> empty-file: thai ? "ไฟล์ว่าง (0 B)" : "Empty file (0 B)";
     out property <string> archive-note: thai ? "ซิปมีไฟล์ README_ENV_PATHS.txt และ env_manifest.json แนบมาด้วย" : "Includes README_ENV_PATHS.txt and env_manifest.json inside .zip";
     out property <string> output-label: thai ? "ชื่อไฟล์:" : "Output:";
+    out property <string> encrypt-placeholder: thai ? "รหัสผ่าน AES-256 (ไม่บังคับ)" : "AES-256 password (optional)";
+    out property <string> encrypt-badge: "AES-256";
 
     out property <string> filter-variant-title: thai ? "กรองตามนามสกุลไฟล์" : "Filter by variant";
     out property <string> filter-repo-title: thai ? "กรองตามโฟลเดอร์" : "Filter by folder";
@@ -78,7 +82,7 @@ export global I18n {
     out property <string> tree-title: thai ? "โครงสร้างโฟลเดอร์ (README_ENV_PATHS.txt)" : "Directory map (README_ENV_PATHS.txt)";
     out property <string> copy-tree: thai ? "คัดลอก Tree" : "Copy Tree";
     out property <string> copy-zip-file: thai ? "คัดลอกไฟล์ .zip" : "Copy .zip File";
-    out property <string> open-folder: thai ? "เปิดโฟลเดอร์" : "Open Folder";
+    out property <string> open-folder: thai ? (macos ? "เปิดใน Finder" : "เปิดโฟลเดอร์") : (macos ? "Reveal in Finder" : "Open Folder");
     out property <string> done: thai ? "เสร็จสิ้น" : "Done";
 
     out property <string> source-zip-label: thai ? "ไฟล์ .zip:" : "Source .zip:";
@@ -114,7 +118,13 @@ export global I18n {
     out property <string> diff-zip: thai ? "+ ซิป" : "+ zip";
     out property <string> diff-empty-token: thai ? "∅ ว่าง" : "∅ empty";
     out property <string> diff-trimmed-token: thai ? "ตัดออก" : "removed";
-    out property <string> overwrite-existing: thai ? "เขียนทับไฟล์ .env ที่มีอยู่แล้ว" : "Overwrite existing .env files";
+    out property <string> overwrite-existing: thai ? "เขียนทับไฟล์เดิม" : "Overwrite existing";
+    out property <string> auto-backup: thai ? "สำรองไฟล์เดิมก่อนทับ" : "Auto-backup";
+    out property <string> locked-title: thai ? "ไฟล์นี้เข้ารหัสด้วย AES-256" : "Encrypted Archive (AES-256)";
+    out property <string> locked-subtitle: thai ? "ใส่รหัสผ่านเพื่อปลดล็อก ตรวจสอบความต่าง และคืนค่าไฟล์ .env" : "Enter the passphrase to unlock value diffs and restore .env files.";
+    out property <string> locked-wrong-password: thai ? "รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง" : "Incorrect passphrase. Please try again.";
+    out property <string> password-placeholder: thai ? "ใส่รหัสผ่านไฟล์ .zip..." : "Enter archive passphrase...";
+    out property <string> unlock-btn: thai ? "ปลดล็อก" : "Unlock";
 
     out property <string> tools-title: thai ? "ตั้งค่าและเครื่องมือ" : "Tools & Preferences";
     out property <string> appearance: thai ? "ธีมหน้าจอ" : "Appearance";
@@ -126,7 +136,7 @@ export global I18n {
     out property <string> rescan-now: thai ? "ซิงค์ข้อมูลใหม่" : "Rescan Now";
     out property <string> on-lbl: thai ? "เปิด" : "On";
     out property <string> off-lbl: thai ? "ปิด" : "Off";
-    out property <string> about-footer: thai ? "Envori 1.0.0  (--software ready)" : "Envori 1.0.0 (--software ready)";
+    out property <string> about-footer: thai ? "Envori 1.0.0 / MIT / Built with Slint" : "Envori 1.0.0 / MIT / Built with Slint";
     out property <string> dismiss: thai ? "ปิด" : "Dismiss";
 }
 
@@ -458,8 +468,14 @@ export component EnvInput inherits Rectangle {
     in property <string> icon-commands: "";
     in property <string> suffix: "";
     in property <bool> monospace: false;
+    in property <bool> password: false;
+    in property <bool> show-password-toggle: false;
+    in-out property <bool> password-revealed: false;
+    in property <string> eye-icon: "M 2 12 S 5 5 12 5 S 22 12 22 12 S 19 19 12 19 S 2 12 2 12 Z M 12 15 A 3 3 0 1 0 12 9 A 3 3 0 0 0 12 15 Z";
+    in property <string> eye-off-icon: "M 9.88 9.88 A 3 3 0 1 0 14.12 14.12 M 10.73 5.08 A 10.43 10.43 0 0 1 12 5 C 19 5 22 12 22 12 A 13.16 13.16 0 0 1 20.33 14.68 M 6.61 6.61 A 13.53 13.53 0 0 0 2 12 S 5 19 12 19 A 9.74 9.74 0 0 0 17.39 17.39 M 2 2 L 22 22";
     in property <bool> enable-list-nav: false;
     callback edited(string);
+    callback accepted();
     callback nav-up();
     callback nav-down();
     callback nav-submit();
@@ -480,7 +496,7 @@ export component EnvInput inherits Rectangle {
 
     HorizontalLayout {
         padding-left: 11px;
-        padding-right: root.suffix != "" ? 0px : 11px;
+        padding-right: root.suffix != "" ? 0px : (root.password && root.show-password-toggle ? 6px : 11px);
         spacing: 8px;
 
         if root.icon-commands != "" : VerticalLayout {
@@ -506,6 +522,7 @@ export component EnvInput inherits Rectangle {
                 font-family: root.monospace ? "JetBrains Mono" : "Kanit";
                 vertical-alignment: center;
                 horizontal-alignment: left;
+                overflow: elide;
             }
 
             inp := TextInput {
@@ -517,6 +534,7 @@ export component EnvInput inherits Rectangle {
                 font-family: root.monospace ? "JetBrains Mono" : "Kanit";
                 vertical-alignment: center;
                 single-line: true;
+                input-type: (root.password && !root.password-revealed) ? InputType.password : InputType.text;
                 selection-background-color: Theme.accent-border;
                 edited => { root.edited(self.text); }
                 key-pressed(event) => {
@@ -537,9 +555,22 @@ export component EnvInput inherits Rectangle {
                             root.nav-submit();
                             return accept;
                         }
+                    } else if (event.text == Key.Return) {
+                        root.accepted();
+                        return accept;
                     }
                     reject
                 }
+            }
+        }
+
+        if root.password && root.show-password-toggle : VerticalLayout {
+            alignment: center;
+            IconOnlyButton {
+                compact: true;
+                icon-commands: root.password-revealed ? root.eye-off-icon : root.eye-icon;
+                active: root.password-revealed;
+                clicked => { root.password-revealed = !root.password-revealed; }
             }
         }
 
@@ -628,7 +659,7 @@ export component EnvNavScrollView inherits Rectangle {
         x: 0px;
         width: 0px;
         key-pressed(event) => {
-            if (event.modifiers.control && (event.text == "f" || event.text == "F")) {
+            if ((event.modifiers.control || event.modifiers.meta) && (event.text == "f" || event.text == "F")) {
                 root.search-shortcut();
                 return accept;
             }

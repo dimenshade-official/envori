@@ -1,13 +1,16 @@
-# Local Docker CI Pipeline for Envori (replaces Jenkins)
+# Local Docker CI Pipeline for Envori
 $ErrorActionPreference = "Stop"
 
-Write-Host "`n[Pipeline] 1. Running Rust Quality & Security Gates (fmt, clippy, test, audit, deny)..." -ForegroundColor Cyan
-docker compose run --rm rust-ci
+function Invoke-Stage($Name, $Service) {
+    Write-Host "`n[Pipeline] $Name..." -ForegroundColor Cyan
+    docker compose run --rm $Service
+    if ($LASTEXITCODE -ne 0) {
+        throw "Stage '$Name' ($Service) failed with exit code $LASTEXITCODE."
+    }
+}
 
-Write-Host "`n[Pipeline] 2. Running Trivy Filesystem & Dependency Scan..." -ForegroundColor Cyan
-docker compose run --rm trivy
-
-Write-Host "`n[Pipeline] 3. Running Gitleaks Secret Scan..." -ForegroundColor Cyan
-docker compose run --rm gitleaks
+Invoke-Stage "1. Running Rust Quality & Security Gates (fmt, clippy, test, audit, deny)" "rust-ci"
+Invoke-Stage "2. Running Trivy Filesystem & Dependency Scan" "trivy"
+Invoke-Stage "3. Running Gitleaks Secret Scan" "gitleaks"
 
 Write-Host "`n[Pipeline] All local CI checks PASSED!" -ForegroundColor Green
