@@ -696,21 +696,11 @@ pub fn format_diff_entry_i18n(d: &DiffLine, masked: bool, thai: bool) -> Formatt
         DiffKind::Changed => {
             let span = split_value_diff(old_raw, new_raw);
             let mut hint = if span.common_prefix.is_empty() && span.common_suffix.is_empty() {
-                if thai {
-                    format!("{} -> {} ตัว", old_len, new_len)
-                } else {
-                    format!("{} -> {} chars", old_len, new_len)
-                }
+                format!("{} -> {}", old_len, new_len)
             } else if thai {
-                format!(
-                    "ตำแหน่ง {}, {} -> {} ตัว",
-                    span.diff_char_pos, old_len, new_len
-                )
+                format!("ตำแหน่ง {}, {} -> {}", span.diff_char_pos, old_len, new_len)
             } else {
-                format!(
-                    "col {}, {} -> {} chars",
-                    span.diff_char_pos, old_len, new_len
-                )
+                format!("col {}, {} -> {}", span.diff_char_pos, old_len, new_len)
             };
 
             if masked && d.is_secret {

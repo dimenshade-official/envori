@@ -51,7 +51,7 @@ export global I18n {
     out property <string> copy-path: thai ? "คัดลอก Path" : "Copy Path";
     out property <string> copy-dir: thai ? "คัดลอกโฟลเดอร์" : "Copy Dir";
     out property <string> explorer: thai ? (macos ? "เปิดใน Finder" : "เปิดโฟลเดอร์") : (macos ? "Finder" : (linux ? "Folder" : "Explorer"));
-    out property <string> switch-folder: thai ? "เปลี่ยน..." : "Switch...";
+    out property <string> switch-folder: thai ? "เปลี่ยน..." : "Change...";
     out property <string> live-badge: thai ? "สด" : "Live";
 
     out property <string> search-placeholder: thai ? "ค้นหา path, โฟลเดอร์ หรือชื่อ key..." : "Search path, repo, or key name...";
@@ -123,7 +123,7 @@ export global I18n {
     out property <string> locked-title: thai ? "ไฟล์นี้เข้ารหัสด้วย AES-256" : "Encrypted Archive (AES-256)";
     out property <string> locked-subtitle: thai ? "ใส่รหัสผ่านเพื่อปลดล็อก ตรวจสอบความต่าง และคืนค่าไฟล์ .env" : "Enter the passphrase to unlock value diffs and restore .env files.";
     out property <string> locked-wrong-password: thai ? "รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง" : "Incorrect passphrase. Please try again.";
-    out property <string> password-placeholder: thai ? "ใส่รหัสผ่านไฟล์ .zip..." : "Enter archive passphrase...";
+    out property <string> password-placeholder: thai ? "รหัสผ่านไฟล์ .zip..." : "Archive passphrase...";
     out property <string> unlock-btn: thai ? "ปลดล็อก" : "Unlock";
 
     out property <string> tools-title: thai ? "ตั้งค่าและเครื่องมือ" : "Tools & Preferences";
@@ -136,7 +136,7 @@ export global I18n {
     out property <string> rescan-now: thai ? "ซิงค์ข้อมูลใหม่" : "Rescan Now";
     out property <string> on-lbl: thai ? "เปิด" : "On";
     out property <string> off-lbl: thai ? "ปิด" : "Off";
-    out property <string> about-footer: thai ? "Envori 1.0.0 / โดย Voraprot Seesod / MIT" : "Envori 1.0.0 / by Voraprot Seesod / MIT";
+    out property <string> about-footer: thai ? "Envori v1.0.0 · Voraprot Seesod" : "Envori v1.0.0 · Voraprot Seesod";
     out property <string> dismiss: thai ? "ปิด" : "Dismiss";
 }
 
@@ -154,18 +154,99 @@ export component VecIcon inherits Path {
     fill: transparent;
 }
 
+export component FlagBadge inherits Rectangle {
+    in property <bool> thai: false;
+    width: 18px;
+    height: 12px;
+    border-radius: 2.5px;
+    clip: true;
+    border-width: 0.75px;
+    border-color: Theme.border-strong;
+    background: root.thai ? #A51931 : #012169;
+
+    // Thailand horizontal 5-stripe proportion (1:1:2:1:1)
+    if root.thai : Rectangle {
+        x: 0px;
+        y: parent.height * 0.167;
+        width: 100%;
+        height: parent.height * 0.666;
+        background: #F4F5F8;
+    }
+    if root.thai : Rectangle {
+        x: 0px;
+        y: parent.height * 0.333;
+        width: 100%;
+        height: parent.height * 0.334;
+        background: #2D2A4A;
+    }
+
+    // English Union Jack vector geometry
+    if !root.thai : Path {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 18;
+        viewbox-height: 12;
+        commands: "M 0 0 L 18 12 M 18 0 L 0 12";
+        stroke: #ffffff;
+        stroke-width: 2.2px;
+        fill: transparent;
+    }
+    if !root.thai : Path {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 18;
+        viewbox-height: 12;
+        commands: "M 0 0 L 18 12 M 18 0 L 0 12";
+        stroke: #C8102E;
+        stroke-width: 1px;
+        fill: transparent;
+    }
+    if !root.thai : Path {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 18;
+        viewbox-height: 12;
+        commands: "M 9 0 V 12 M 0 6 H 18";
+        stroke: #ffffff;
+        stroke-width: 3.6px;
+        fill: transparent;
+    }
+    if !root.thai : Path {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 18;
+        viewbox-height: 12;
+        commands: "M 9 0 V 12 M 0 6 H 18";
+        stroke: #C8102E;
+        stroke-width: 2px;
+        fill: transparent;
+    }
+}
+
 export component EnvButton inherits Rectangle {
     in property <string> label;
     in property <string> icon-commands: "";
+    in property <bool> show-flag: false;
+    in property <bool> flag-thai: false;
     in property <bool> primary: false;
     in property <bool> active: false;
     in property <bool> selected: false;
     in property <bool> compact: false;
+    in property <bool> enabled: true;
     callback clicked();
 
     height: compact ? 30px : 38px;
     horizontal-stretch: 0;
     border-radius: compact ? 8px : 10px;
+    opacity: root.enabled ? 1.0 : 0.45;
     background: primary ? (ta.pressed ? Theme.btn-primary-pressed : (ta.has-hover ? Theme.btn-primary-hover : Theme.btn-primary))
               : selected ? (ta.pressed ? Theme.hover : (ta.has-hover ? Theme.card : Theme.accent-soft))
               : active ? (ta.pressed ? Theme.border : (ta.has-hover ? Theme.hover : Theme.card))
@@ -175,24 +256,29 @@ export component EnvButton inherits Rectangle {
                 : selected ? Theme.accent-border
                 : active ? Theme.border-strong
                 : Theme.border;
-    drop-shadow-color: primary ? #4338ca44 : transparent;
+    drop-shadow-color: (primary && root.enabled) ? #4338ca44 : transparent;
     drop-shadow-blur: primary ? 10px : 0px;
     drop-shadow-offset-y: primary ? 2px : 0px;
     animate background { duration: 90ms; easing: ease-out; }
     animate border-color { duration: 90ms; easing: ease-out; }
 
     ta := TouchArea {
-        mouse-cursor: pointer;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
     }
 
     HorizontalLayout {
         padding-left: compact ? 10px : 14px;
         padding-right: compact ? 10px : 14px;
-        padding-top: ta.pressed ? 1px : 0px;
+        padding-top: (ta.pressed && root.enabled) ? 1px : 0px;
         spacing: 7px;
         alignment: center;
-        if root.icon-commands != "" : VerticalLayout {
+        if root.show-flag : VerticalLayout {
+            alignment: center;
+            FlagBadge { thai: root.flag-thai; }
+        }
+        if !root.show-flag && root.icon-commands != "" : VerticalLayout {
             alignment: center;
             VecIcon {
                 commands: root.icon-commands;
@@ -473,8 +559,12 @@ export component EnvInput inherits Rectangle {
     in-out property <bool> password-revealed: false;
     in property <string> eye-icon: "M 2 12 S 5 5 12 5 S 22 12 22 12 S 19 19 12 19 S 2 12 2 12 Z M 12 15 A 3 3 0 1 0 12 9 A 3 3 0 0 0 12 15 Z";
     in property <string> eye-off-icon: "M 9.88 9.88 A 3 3 0 1 0 14.12 14.12 M 10.73 5.08 A 10.43 10.43 0 0 1 12 5 C 19 5 22 12 22 12 A 13.16 13.16 0 0 1 20.33 14.68 M 6.61 6.61 A 13.53 13.53 0 0 0 2 12 S 5 19 12 19 A 9.74 9.74 0 0 0 17.39 17.39 M 2 2 L 22 22";
+    in property <bool> armed: false;
+    in property <bool> show-clear: false;
+    in property <string> clear-icon: "M 18 6 L 6 18 M 6 6 L 18 18";
     in property <bool> enable-list-nav: false;
     callback edited(string);
+    callback cleared();
     callback accepted();
     callback nav-up();
     callback nav-down();
@@ -488,22 +578,27 @@ export component EnvInput inherits Rectangle {
     }
 
     height: 38px;
+    min-width: 100px;
+    clip: true;
     border-radius: 10px;
     background: Theme.surface;
     border-width: 1.5px;
-    border-color: inp.has-focus ? Theme.accent-border : Theme.border;
+    border-color: inp.has-focus ? Theme.accent-border : (root.armed ? Theme.success : Theme.border);
     animate border-color { duration: 120ms; }
 
     HorizontalLayout {
         padding-left: 11px;
-        padding-right: root.suffix != "" ? 0px : (root.password && root.show-password-toggle ? 6px : 11px);
+        padding-right: root.suffix != "" ? 1.5px : ((root.password && root.show-password-toggle) || (root.show-clear && root.text != "") ? 6px : 11px);
+        padding-top: root.suffix != "" ? 1.5px : 0px;
+        padding-bottom: root.suffix != "" ? 1.5px : 0px;
         spacing: 8px;
 
         if root.icon-commands != "" : VerticalLayout {
             alignment: center;
+            horizontal-stretch: 0;
             VecIcon {
                 commands: root.icon-commands;
-                icon-color: inp.has-focus ? Theme.accent : Theme.text-dim;
+                icon-color: inp.has-focus ? Theme.accent : (root.armed ? Theme.success : Theme.text-dim);
                 width: 15px;
                 height: 15px;
             }
@@ -511,6 +606,8 @@ export component EnvInput inherits Rectangle {
 
         Rectangle {
             horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
             clip: true;
 
             if root.text == "" && root.placeholder != "" : Text {
@@ -564,8 +661,22 @@ export component EnvInput inherits Rectangle {
             }
         }
 
+        if root.show-clear && root.text != "" : VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            IconOnlyButton {
+                compact: true;
+                icon-commands: root.clear-icon;
+                clicked => {
+                    root.text = "";
+                    root.cleared();
+                }
+            }
+        }
+
         if root.password && root.show-password-toggle : VerticalLayout {
             alignment: center;
+            horizontal-stretch: 0;
             IconOnlyButton {
                 compact: true;
                 icon-commands: root.password-revealed ? root.eye-off-icon : root.eye-icon;
@@ -576,12 +687,20 @@ export component EnvInput inherits Rectangle {
 
         if root.suffix != "" : Rectangle {
             width: 46px;
+            horizontal-stretch: 0;
             background: Theme.card;
-            border-width: 1px;
-            border-color: Theme.border;
-            border-top-right-radius: 9px;
-            border-bottom-right-radius: 9px;
+            border-top-right-radius: 8.5px;
+            border-bottom-right-radius: 8.5px;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 1px;
+                height: parent.height;
+                background: Theme.border;
+            }
             Text {
+                width: 100%;
+                height: 100%;
                 text: root.suffix;
                 color: Theme.text-muted;
                 font-size: 12px;
