@@ -158,7 +158,7 @@ jobs:
           Section: devel
           Priority: optional
           Architecture: amd64
-          Maintainer: Envori Contributors <noreply@github.com>
+          Maintainer: Voraprot Seesod <noreply@github.com>
           Depends: libc6, libxkbcommon0, libfontconfig1
           Description: Cross-platform .env archive, AES-256 encryption, and value diff tool
            Safely collect, mask, encrypt, inspect diffs, and restore .env files across repositories.

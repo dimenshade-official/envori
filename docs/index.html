@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Envori — Minimal .env Archive, AES-256 &amp; Diff Utility</title>
-  <meta name="description" content="Minimal open-source desktop app in Rust &amp; Slint to pack, mask secrets, AES-256 encrypt, diff, and restore .env files on Windows, macOS, and Linux.">
-  <meta property="og:title" content="Envori — Native Cross-Platform .env Archive &amp; Diff Utility">
-  <meta property="og:description" content="100% local, zero cloud, MIT open source. Pack monorepo .env files, lock with AES-256, preview exact value diffs, and auto-backup before restore.">
+  <title>Envori — Minimal .env Archive, AES-256 &amp; Diff Utility by Voraprot Seesod</title>
+  <meta name="author" content="Voraprot Seesod">
+  <meta name="description" content="Open-source desktop utility in Rust &amp; Slint to pack, mask secrets, AES-256 encrypt, inspect diffs, and restore .env files on Windows, macOS, and Linux. Created by Voraprot Seesod.">
+  <meta property="og:title" content="Envori — Native .env Archive, Encryption &amp; Diff Manager">
+  <meta property="og:description" content="Pack monorepo .env files locally, mask secrets automatically, lock with WinZip AES-256, preview exact value diffs, and auto-backup before restore.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://dimenshade-official.github.io/envori/">
   <meta property="og:image" content="https://dimenshade-official.github.io/envori/assets/03_pack_dark.png">
@@ -31,7 +32,7 @@
   <header class="site-header" id="site-header">
     <div class="header-inner">
       <a class="brand" href="#home" aria-label="Envori Home">
-        <img src="assets/envori-logo.svg" alt="" width="26" height="26" decoding="async">
+        <img src="assets/envori-logo.svg" alt="" width="24" height="24" decoding="async">
         <span>Envori</span>
       </a>
 
@@ -44,7 +45,7 @@
           aria-controls="site-menu"
           aria-label="Open navigation menu"
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="4" y1="7" x2="20" y2="7"></line>
             <line x1="4" y1="12" x2="20" y2="12"></line>
             <line x1="4" y1="17" x2="20" y2="17"></line>
@@ -60,11 +61,11 @@
 
       <div class="header-actions">
         <button type="button" id="theme-toggle" class="icon-btn" aria-label="Toggle color theme">
-          <svg class="icon-sun" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="icon-sun" aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
           </svg>
-          <svg class="icon-moon" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="icon-moon" aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
           <span class="sr-only icon-label-dark" data-i18n="switchToLight">Switch to light theme</span>
@@ -73,8 +74,8 @@
 
         <button type="button" id="lang-toggle" class="text-pill" aria-label="Switch language between English and Thai">EN</button>
 
-        <a class="star-pill" href="https://github.com/dimenshade-official/envori" target="_blank" rel="noopener noreferrer" aria-label="View Envori on GitHub and star repository">
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
+        <a class="star-pill" href="https://github.com/dimenshade-official/envori" target="_blank" rel="noopener noreferrer" aria-label="Star Envori on GitHub">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
             <path d="M12 .587l3.668 7.568 8.332 1.151-6.064 5.828 1.48 8.279-7.416-3.967-7.417 3.967 1.481-8.279-6.064-5.828 8.332-1.151z"/>
           </svg>
           <span data-i18n="starLabel">Star</span>
@@ -86,112 +87,148 @@
 
   <main id="main-content">
     <section id="home" class="hero">
-      <p class="hero-meta">
-        <span data-gh-version>v1.0.0</span>
-        <span aria-hidden="true">/</span>
-        <span data-i18n="heroMetaOss">MIT Open Source</span>
-        <span aria-hidden="true">/</span>
-        <span data-i18n="heroMetaLocal">Zero Cloud</span>
-      </p>
+      <div class="hero-copy">
+        <p class="hero-kicker">
+          <span class="dot-live" aria-hidden="true"></span>
+          <span data-gh-version>v1.0.0</span>
+          <span aria-hidden="true">/</span>
+          <span data-i18n="heroMetaOss">MIT Open Source</span>
+          <span aria-hidden="true">/</span>
+          <span data-i18n="heroMetaAuthor">by Voraprot Seesod</span>
+        </p>
 
-      <h1 class="hero-title" data-i18n="heroTitle">Pack, encrypt &amp; restore .env files cleanly across machines.</h1>
+        <h1 class="hero-title" data-i18n="heroTitle">Keep every .env file safe, diffed, and portable.</h1>
 
-      <p class="hero-sub" data-i18n="heroSubtitle">Native Rust &amp; Slint utility for Windows, macOS, and Linux. Masks secrets by default, supports AES-256 encrypted archives, previews exact diffs, and backs up files before overwrite.</p>
+        <p class="hero-sub" data-i18n="heroSubtitle">Native Rust &amp; Slint utility for Windows, macOS, and Linux. Masks secrets by default, encrypts archives with AES-256, and snapshots files before overwrite — 100% offline.</p>
 
-      <div class="hero-cta">
-        <a id="primary-download-btn" class="btn-primary" href="#downloads">
-          <span id="primary-download-label" data-i18n="heroDownloadDefault">Download v1.0.0</span>
-        </a>
-        <a class="btn-ghost" href="#downloads" data-i18n="heroAllPlatforms">All platforms</a>
-      </div>
-
-      <figure class="showcase-frame">
-        <picture>
-          <source id="hero-source-webp" type="image/webp" srcset="assets/03_pack_dark-780w.webp 780w, assets/03_pack_dark.webp 1040w" sizes="(max-width: 768px) 94vw, 960px">
-          <img
-            id="hero-img"
-            src="assets/03_pack_dark.png"
-            alt="Envori desktop workspace showing .env collection, masked preview, and optional AES-256 encryption"
-            width="1040"
-            height="700"
-            fetchpriority="high"
-            loading="eager"
-            decoding="sync">
-        </picture>
-      </figure>
-    </section>
-
-    <section class="section" aria-label="Workflow previews">
-      <div class="tablist" role="tablist" aria-label="Workspace views">
-        <button type="button" class="tab-btn" role="tab" id="tab-pack" aria-selected="true" aria-controls="panel-pack" data-i18n="tabPack">Pack &amp; Filter</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-aes" aria-selected="false" aria-controls="panel-aes" tabindex="-1" data-i18n="tabAes">AES-256 Lock</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-diff" aria-selected="false" aria-controls="panel-diff" tabindex="-1" data-i18n="tabDiff">Value Diff</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-live" aria-selected="false" aria-controls="panel-live" tabindex="-1" data-i18n="tabLive">Thai UI &amp; Tools</button>
-      </div>
-
-      <div class="tab-stage">
-        <div class="tab-panel" role="tabpanel" id="panel-pack" aria-labelledby="tab-pack">
-          <p class="tab-caption" data-i18n="capPack">Filter nested repositories by folder, extension, or variable key name while keeping raw secret values masked.</p>
-          <picture class="stage-media">
-            <source id="tab-pack-webp" type="image/webp" srcset="assets/03_pack_dark-780w.webp 780w, assets/03_pack_dark.webp 1040w" sizes="(max-width: 768px) 92vw, 900px">
-            <img id="tab-pack-img" src="assets/03_pack_dark.png" alt="Envori Pack workspace with dropdown filters and secret masking" width="1040" height="700" loading="lazy" decoding="async">
-          </picture>
-        </div>
-
-        <div class="tab-panel" role="tabpanel" id="panel-aes" aria-labelledby="tab-aes" hidden>
-          <p class="tab-caption" data-i18n="capAes">Encrypt archives with standard WinZip AE-2 AES-256 and unlock them inline inside Restore — free for everyone.</p>
-          <picture class="stage-media">
-            <source type="image/webp" srcset="assets/13_restore_locked_dark-780w.webp 780w, assets/13_restore_locked_dark.webp 1040w" sizes="(max-width: 768px) 92vw, 900px">
-            <img src="assets/13_restore_locked_dark.png" alt="Envori Restore unlock prompt for AES-256 encrypted archives" width="1040" height="700" loading="lazy" decoding="async">
-          </picture>
-        </div>
-
-        <div class="tab-panel" role="tabpanel" id="panel-diff" aria-labelledby="tab-diff" hidden>
-          <p class="tab-caption" data-i18n="capDiff">Inspect exact column changes between local disk files and your archive, with automatic rollback backups before overwrite.</p>
-          <picture class="stage-media">
-            <source type="image/webp" srcset="assets/11_restore_diff_visible_dark-780w.webp 780w, assets/11_restore_diff_visible_dark.webp 1040w" sizes="(max-width: 768px) 92vw, 900px">
-            <img src="assets/11_restore_diff_visible_dark.png" alt="Envori character-level key and value diff view" width="1040" height="700" loading="lazy" decoding="async">
-          </picture>
-        </div>
-
-        <div class="tab-panel" role="tabpanel" id="panel-live" aria-labelledby="tab-live" hidden>
-          <p class="tab-caption" data-i18n="capLive">Instant English &amp; Thai UI with native dark/light themes, real-time filesystem sync, and headless --software mode.</p>
-          <picture class="stage-media">
-            <source type="image/webp" srcset="assets/12_pack_thai_dark-780w.webp 780w, assets/12_pack_thai_dark.webp 1040w" sizes="(max-width: 768px) 92vw, 900px">
-            <img src="assets/12_pack_thai_dark.png" alt="Envori Thai language workspace and floating preferences menu" width="1040" height="700" loading="lazy" decoding="async">
-          </picture>
+        <div class="hero-cta">
+          <a id="primary-download-btn" class="btn-primary" href="#downloads">
+            <span id="primary-os-icon" class="btn-os-icon" aria-hidden="true"></span>
+            <span id="primary-download-label" data-i18n="heroDownloadDefault">Download v1.0.0</span>
+          </a>
+          <a class="btn-ghost" href="#downloads" data-i18n="heroAllPlatforms">All platforms &rarr;</a>
         </div>
       </div>
-    </section>
 
-    <section class="section pillars-section" aria-label="Core principles">
-      <div class="pillars-grid">
-        <article class="pillar">
-          <span class="pillar-num">01</span>
-          <h2 data-i18n="p1Title">Mask &amp; Search Safely</h2>
-          <p data-i18n="p1Body">Detects tokens, keys, and credential URLs automatically. Key-only search lets you find variables without exposing secrets.</p>
-        </article>
-        <article class="pillar">
-          <span class="pillar-num">02</span>
-          <h2 data-i18n="p2Title">AES-256 &amp; Auto-Backup</h2>
-          <p data-i18n="p2Body">All Pro security capabilities included free: AE-2 AES-256 zip locking and automatic rollback snapshots into .envori-backups.</p>
-        </article>
-        <article class="pillar">
-          <span class="pillar-num">03</span>
-          <h2 data-i18n="p3Title">Zero Telemetry</h2>
-          <p data-i18n="p3Body">Static Rust binary with no background network calls, scanned by Trivy, Gitleaks, cargo-audit, and Sigstore Provenance.</p>
-        </article>
+      <!-- Unified Interactive Desktop Stage -->
+      <div class="stage-container">
+        <div class="stage-bar">
+          <div class="tablist" role="tablist" aria-label="Application screens">
+            <button type="button" class="tab-btn" role="tab" id="tab-pack" aria-selected="true" aria-controls="panel-pack" data-i18n="tabPack">Pack &amp; Filter</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-aes" aria-selected="false" aria-controls="panel-aes" tabindex="-1" data-i18n="tabAes">AES-256 Lock</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-diff" aria-selected="false" aria-controls="panel-diff" tabindex="-1" data-i18n="tabDiff">Value Diff</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-live" aria-selected="false" aria-controls="panel-live" tabindex="-1" data-i18n="tabLive">Thai UI &amp; Tools</button>
+          </div>
+          <p class="stage-meta" data-i18n="stageNote">100% local execution · zero telemetry</p>
+        </div>
+
+        <div class="stage-panels">
+          <div class="tab-panel" role="tabpanel" id="panel-pack" aria-labelledby="tab-pack">
+            <p class="tab-caption" data-i18n="capPack">Scan monorepos, search keys without exposing raw secrets, and copy ready-to-paste .zip archives.</p>
+            <figure class="stage-frame">
+              <picture>
+                <source id="hero-source-webp" type="image/webp" srcset="assets/03_pack_dark-780w.webp 780w, assets/03_pack_dark.webp 1040w" sizes="(max-width: 768px) 94vw, 960px">
+                <img
+                  id="hero-img"
+                  src="assets/03_pack_dark.png"
+                  alt="Envori Pack screen showing repository filters, masked preview, and optional AES-256 password input"
+                  width="1040"
+                  height="700"
+                  fetchpriority="high"
+                  loading="eager"
+                  decoding="sync">
+              </picture>
+            </figure>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-aes" aria-labelledby="tab-aes" hidden>
+            <p class="tab-caption" data-i18n="capAes">Protect .env bundles with standard WinZip AE-2 AES-256 encryption and unlock inline in Restore.</p>
+            <figure class="stage-frame">
+              <picture>
+                <source type="image/webp" srcset="assets/13_restore_locked_dark-780w.webp 780w, assets/13_restore_locked_dark.webp 1040w" sizes="(max-width: 768px) 94vw, 960px">
+                <img src="assets/13_restore_locked_dark.png" alt="Envori Restore inline AES-256 unlock card" width="1040" height="700" loading="lazy" decoding="async">
+              </picture>
+            </figure>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-diff" aria-labelledby="tab-diff" hidden>
+            <p class="tab-caption" data-i18n="capDiff">Compare archive values against files on disk character-by-character before overwriting.</p>
+            <figure class="stage-frame">
+              <picture>
+                <source type="image/webp" srcset="assets/11_restore_diff_visible_dark-780w.webp 780w, assets/11_restore_diff_visible_dark.webp 1040w" sizes="(max-width: 768px) 94vw, 960px">
+                <img src="assets/11_restore_diff_visible_dark.png" alt="Envori character-level diff preview" width="1040" height="700" loading="lazy" decoding="async">
+              </picture>
+            </figure>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="panel-live" aria-labelledby="tab-live" hidden>
+            <p class="tab-caption" data-i18n="capLive">Instant English &amp; Thai switch, real-time FS watchers across OSes, and GPU-free --software mode.</p>
+            <figure class="stage-frame">
+              <picture>
+                <source type="image/webp" srcset="assets/12_pack_thai_dark-780w.webp 780w, assets/12_pack_thai_dark.webp 1040w" sizes="(max-width: 768px) 94vw, 960px">
+                <img src="assets/12_pack_thai_dark.png" alt="Envori Thai UI and floating preferences menu" width="1040" height="700" loading="lazy" decoding="async">
+              </picture>
+            </figure>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section id="downloads" class="section">
-      <div class="downloads-top">
+    <!-- Tactile Minimal Bento: Live Secret Masking + Pro Features Free -->
+    <section class="section" aria-label="Core capabilities">
+      <div class="bento-grid">
+        <article class="bento-card bento-wide">
+          <div class="bento-head">
+            <div>
+              <p class="micro-label" data-i18n="demoKicker">Interactive Masking Preview</p>
+              <h2 data-i18n="demoTitle">Secret heuristics keep keys readable, credentials hidden</h2>
+            </div>
+            <button type="button" id="mask-sim-btn" class="toggle-chip" aria-pressed="true" data-i18n="demoBtnMasked">Masked</button>
+          </div>
+
+          <p class="bento-desc" data-i18n="demoBody">Flags secret patterns (*_KEY, *_SECRET, *_TOKEN, credential URLs, high-entropy strings) while leaving non-sensitive config like PORT readable.</p>
+
+          <div class="env-preview" role="region" aria-label="Sample environment preview">
+            <div class="env-line"><span class="env-k">NODE_ENV</span>=<span class="env-v-safe">production</span></div>
+            <div class="env-line"><span class="env-k">PORT</span>=<span class="env-v-safe">8080</span></div>
+            <div class="env-line"><span class="env-k">DATABASE_URL</span>=<span class="env-v-secret" data-secret="postgres://app_usr:local_pw_demo@127.0.0.1:5432/envori">&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;</span></div>
+            <div class="env-line"><span class="env-k">PAYMENT_SECRET</span>=<span class="env-v-secret" data-secret="demo_secret_sample_99182">&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;</span></div>
+            <div class="env-line"><span class="env-k">JWT_SIGNING_KEY</span>=<span class="env-v-secret" data-secret="local_signing_sample_key_01">&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;</span></div>
+          </div>
+        </article>
+
+        <div class="bento-stack">
+          <article class="bento-card">
+            <div class="card-icon-row">
+              <span class="mini-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <h2 data-i18n="c2Title">AES-256 + Auto-Backup</h2>
+            </div>
+            <p data-i18n="c2Body">Standard WinZip AE-2 passphrase locking plus automatic .envori-backups/ zip snapshots before any file is overwritten — unlocked free forever.</p>
+          </article>
+
+          <article class="bento-card">
+            <div class="card-icon-row">
+              <span class="mini-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </span>
+              <h2 data-i18n="c3Title">Zero Cloud · Audited Rust</h2>
+            </div>
+            <p data-i18n="c3Body">No analytics, no network sockets, path-traversal guard before every extract, verified with Trivy, Gitleaks, cargo-audit, and Sigstore.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloads" class="section downloads-section">
+      <div class="downloads-header">
         <div>
           <h2 class="section-heading" data-i18n="dlTitle">Downloads</h2>
-          <p class="section-lead" data-i18n="dlSub">Native binaries compiled by GitHub Actions with SHA-256 checksums and build provenance.</p>
+          <p class="section-lead" data-i18n="dlSub">Built natively by GitHub Actions runners with SHA-256 checksums and provenance attestations.</p>
         </div>
 
-        <dl class="repo-stats" aria-label="GitHub repository statistics">
+        <dl class="repo-stats" aria-label="GitHub repository metrics">
           <div class="stat-item">
             <dt data-i18n="statStarsLabel">GitHub Stars</dt>
             <dd data-gh-stars>0</dd>
@@ -208,27 +245,52 @@
       </div>
 
       <div class="download-grid">
-        <article id="win-card" class="dl-card">
-          <h3>Windows</h3>
-          <p data-i18n="dlWinDesc">Inno Setup wizard (no admin required) or standalone portable archive.</p>
+        <article id="win-card" class="dl-card" data-os="win">
+          <div class="dl-top">
+            <div class="dl-title-row">
+              <svg class="os-glyph" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M3 4.5l8.5-1.2v8.2H3V4.5zm9.5-1.3L21 2v9.5h-8.5V3.2zM3 12.5h8.5v8.2L3 19.5v-7zm9.5 0H21V22l-8.5-1.2v-8.3z"/>
+              </svg>
+              <h3>Windows</h3>
+            </div>
+            <span class="os-match-badge" data-i18n="recommendedBadge">Your OS</span>
+          </div>
+          <p class="dl-spec" data-i18n="dlWinDesc">x86_64 · 7.1 MB Inno Setup wizard (no admin) or portable zip.</p>
           <div class="dl-links">
             <a class="btn-primary btn-full" href="https://github.com/dimenshade-official/envori/releases/latest/download/Envori-Setup-windows-x86_64.exe" data-i18n="dlWinBtn">Installer (.exe)</a>
             <a class="btn-ghost btn-full" href="https://github.com/dimenshade-official/envori/releases/latest/download/Envori-windows-x86_64-portable.zip" data-i18n="dlWinPort">Portable (.zip)</a>
           </div>
         </article>
 
-        <article id="mac-card" class="dl-card">
-          <h3>macOS</h3>
-          <p data-i18n="dlMacDesc">Universal binary for Apple Silicon &amp; Intel, ad-hoc signed with codesign.</p>
+        <article id="mac-card" class="dl-card" data-os="mac">
+          <div class="dl-top">
+            <div class="dl-title-row">
+              <svg class="os-glyph" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/>
+              </svg>
+              <h3>macOS</h3>
+            </div>
+            <span class="os-match-badge" data-i18n="recommendedBadge">Your OS</span>
+          </div>
+          <p class="dl-spec" data-i18n="dlMacDesc">Universal (Apple Silicon + Intel) · 15.0 MB · ad-hoc codesign.</p>
           <div class="dl-links">
             <a class="btn-primary btn-full" href="https://github.com/dimenshade-official/envori/releases/latest/download/Envori-macos-universal.dmg" data-i18n="dlMacBtn">Universal (.dmg)</a>
             <a class="btn-ghost btn-full" href="https://github.com/dimenshade-official/envori/releases/latest/download/Envori-macos-universal.zip" data-i18n="dlMacZip">App Bundle (.zip)</a>
           </div>
         </article>
 
-        <article id="linux-card" class="dl-card">
-          <h3>Linux</h3>
-          <p data-i18n="dlLinuxDesc">Wayland &amp; X11 desktop integration with Debian package or tarball.</p>
+        <article id="linux-card" class="dl-card" data-os="linux">
+          <div class="dl-top">
+            <div class="dl-title-row">
+              <svg class="os-glyph" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 17 10 11 4 5"></polyline>
+                <line x1="12" y1="19" x2="20" y2="19"></line>
+              </svg>
+              <h3>Linux</h3>
+            </div>
+            <span class="os-match-badge" data-i18n="recommendedBadge">Your OS</span>
+          </div>
+          <p class="dl-spec" data-i18n="dlLinuxDesc">x86_64 (Wayland / X11) · 7.1 MB Debian package or tarball.</p>
           <div class="dl-links">
             <a class="btn-primary btn-full" href="https://github.com/dimenshade-official/envori/releases/latest/download/envori_1.0.0_amd64.deb" data-i18n="dlLinuxDeb">Debian (.deb)</a>
             <a class="btn-ghost btn-full" href="https://github.com/dimenshade-official/envori/releases/latest/download/Envori-linux-x86_64.tar.gz" data-i18n="dlLinuxTar">Archive (.tar.gz)</a>
@@ -239,9 +301,25 @@
       <details class="verify-disclosure">
         <summary data-i18n="verifySummary">Build provenance verification &amp; macOS Gatekeeper note</summary>
         <div class="disclosure-body">
-          <p data-i18n="verifySub">Every binary includes free GitHub Sigstore build provenance and SHA256SUMS.txt. Because macOS builds use zero-cost ad-hoc signing instead of a paid $99/yr Apple Developer ID, verify the checksum and clear quarantine on first launch if prompted:</p>
-          <pre tabindex="0" role="region" aria-label="Build verification commands"><code>gh attestation verify Envori-macos-universal.dmg --owner dimenshade-official
+          <p data-i18n="verifySub">Every binary ships with SHA256SUMS.txt and free GitHub Sigstore build provenance. Since macOS uses free ad-hoc signing instead of a paid $99/yr Apple Developer ID, verify the artifact and clear quarantine on first launch:</p>
+
+          <div class="copyable">
+            <span class="copy">
+              <button type="button" class="copy-button" command="--copy" commandfor="verify-snippet" aria-label="Copy verification commands">
+                <svg class="ic-copy" aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <svg class="ic-check" aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+              <span class="tip" role="status"></span>
+            </span>
+            <pre tabindex="0" role="region" aria-label="Build verification commands"><code id="verify-snippet">gh attestation verify Envori-macos-universal.dmg --owner dimenshade-official
 xattr -cr /Applications/Envori.app</code></pre>
+          </div>
+
           <p class="verify-link-row">
             <a href="https://github.com/dimenshade-official/envori/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>
             <span aria-hidden="true">/</span>
@@ -254,7 +332,15 @@ xattr -cr /Applications/Envori.app</code></pre>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span>Envori &middot; MIT License &middot; <a href="https://slint.dev" target="_blank" rel="noopener noreferrer">Slint</a></span>
+      <div class="footer-meta">
+        <strong>Envori</strong>
+        <span aria-hidden="true">&middot;</span>
+        <span data-i18n="footerAuthor">Created by Voraprot Seesod</span>
+        <span aria-hidden="true">&middot;</span>
+        <span data-i18n="footerLicense">MIT License</span>
+        <span aria-hidden="true">&middot;</span>
+        <a href="https://slint.dev" target="_blank" rel="noopener noreferrer">Slint</a>
+      </div>
       <nav class="footer-links" aria-label="Footer navigation">
         <a href="#home" data-i18n="navHome">Home</a>
         <a href="#downloads" data-i18n="navDownloads">Downloads</a>

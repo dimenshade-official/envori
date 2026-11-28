@@ -191,5 +191,6 @@ envori/
 
 ## License & Attribution
 
+- Created and maintained by **Voraprot Seesod** ([@dimenshade-official](https://github.com/dimenshade-official)).
 - Released under the [MIT License](LICENSE).
 - Built with **Rust** and the **[Slint](https://slint.dev)** UI framework (distributed under the Slint Royalty-Free license).

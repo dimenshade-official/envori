@@ -6,7 +6,7 @@
 AppId={{7B2E4E9A-3C41-4A88-9F1A-2B9E7C4D1E8F}}
 AppName=Envori
 AppVersion={#MyAppVersion}
-AppPublisher=Envori Contributors
+AppPublisher=Voraprot Seesod
 AppPublisherURL=https://github.com/dimenshade-official/envori
 AppSupportURL=https://github.com/dimenshade-official/envori/issues
 DefaultDirName={autopf}\Envori

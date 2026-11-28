@@ -4,6 +4,12 @@
   var REPO_API = "https://api.github.com/repos/dimenshade-official/envori";
   var RELEASE_BASE = "https://github.com/dimenshade-official/envori/releases/latest/download/";
 
+  var OS_ICONS = {
+    win: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M3 4.5l8.5-1.2v8.2H3V4.5zm9.5-1.3L21 2v9.5h-8.5V3.2zM3 12.5h8.5v8.2L3 19.5v-7zm9.5 0H21V22l-8.5-1.2v-8.3z"/></svg>',
+    mac: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>',
+    linux: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>'
+  };
+
   var I18N = {
     en: {
       skip: "Skip to content",
@@ -14,55 +20,61 @@
       switchToDark: "Switch to dark theme",
       starLabel: "Star",
       heroMetaOss: "MIT Open Source",
-      heroMetaLocal: "Zero Cloud",
-      heroTitle: "Pack, encrypt & restore .env files cleanly across machines.",
+      heroMetaAuthor: "by Voraprot Seesod",
+      heroTitle: "Keep every .env file safe, diffed, and portable.",
       heroSubtitle:
-        "Native Rust & Slint utility for Windows, macOS, and Linux. Masks secrets by default, supports AES-256 encrypted archives, previews exact diffs, and backs up files before overwrite.",
+        "Native Rust & Slint utility for Windows, macOS, and Linux. Masks secrets by default, encrypts archives with AES-256, and snapshots files before overwrite — 100% offline.",
       heroDownloadDefault: "Download v1.0.0",
-      heroAllPlatforms: "All platforms",
+      heroAllPlatforms: "All platforms →",
       tabPack: "Pack & Filter",
       tabAes: "AES-256 Lock",
       tabDiff: "Value Diff",
       tabLive: "Thai UI & Tools",
+      stageNote: "100% local execution · zero telemetry",
       capPack:
-        "Filter nested repositories by folder, extension, or variable key name while keeping raw secret values masked.",
+        "Scan monorepos, search keys without exposing raw secrets, and copy ready-to-paste .zip archives.",
       capAes:
-        "Encrypt archives with standard WinZip AE-2 AES-256 and unlock them inline inside Restore — free for everyone.",
+        "Protect .env bundles with standard WinZip AE-2 AES-256 encryption and unlock inline in Restore.",
       capDiff:
-        "Inspect exact column changes between local disk files and your archive, with automatic rollback backups before overwrite.",
+        "Compare archive values against files on disk character-by-character before overwriting.",
       capLive:
-        "Instant English & Thai UI with native dark/light themes, real-time filesystem sync, and headless --software mode.",
-      p1Title: "Mask & Search Safely",
-      p1Body:
-        "Detects tokens, keys, and credential URLs automatically. Key-only search lets you find variables without exposing secrets.",
-      p2Title: "AES-256 & Auto-Backup",
-      p2Body:
-        "All Pro security capabilities included free: AE-2 AES-256 zip locking and automatic rollback snapshots into .envori-backups.",
-      p3Title: "Zero Telemetry",
-      p3Body:
-        "Static Rust binary with no background network calls, scanned by Trivy, Gitleaks, cargo-audit, and Sigstore Provenance.",
+        "Instant English & Thai switch, real-time FS watchers across OSes, and GPU-free --software mode.",
+      demoKicker: "Interactive Masking Preview",
+      demoTitle: "Secret heuristics keep keys readable, credentials hidden",
+      demoBtnMasked: "Masked",
+      demoBtnVisible: "Visible",
+      demoBody:
+        "Flags secret patterns (*_KEY, *_SECRET, *_TOKEN, credential URLs, high-entropy strings) while leaving non-sensitive config like PORT readable.",
+      c2Title: "AES-256 + Auto-Backup",
+      c2Body:
+        "Standard WinZip AE-2 passphrase locking plus automatic .envori-backups/ zip snapshots before any file is overwritten — unlocked free forever.",
+      c3Title: "Zero Cloud · Audited Rust",
+      c3Body:
+        "No analytics, no network sockets, path-traversal guard before every extract, verified with Trivy, Gitleaks, cargo-audit, and Sigstore.",
       dlTitle: "Downloads",
       dlSub:
-        "Native binaries compiled by GitHub Actions with SHA-256 checksums and build provenance.",
+        "Built natively by GitHub Actions runners with SHA-256 checksums and provenance attestations.",
       statStarsLabel: "GitHub Stars",
       statDownloadsLabel: "Downloads",
       statReleaseLabel: "Release",
-      dlWinDesc:
-        "Inno Setup wizard (no admin required) or standalone portable archive.",
+      recommendedBadge: "Your OS",
+      dlWinDesc: "x86_64 · 7.1 MB Inno Setup wizard (no admin) or portable zip.",
       dlWinBtn: "Installer (.exe)",
       dlWinPort: "Portable (.zip)",
-      dlMacDesc:
-        "Universal binary for Apple Silicon & Intel, ad-hoc signed with codesign.",
+      dlMacDesc: "Universal (Apple Silicon + Intel) · 15.0 MB · ad-hoc codesign.",
       dlMacBtn: "Universal (.dmg)",
       dlMacZip: "App Bundle (.zip)",
-      dlLinuxDesc:
-        "Wayland & X11 desktop integration with Debian package or tarball.",
+      dlLinuxDesc: "x86_64 (Wayland / X11) · 7.1 MB Debian package or tarball.",
       dlLinuxDeb: "Debian (.deb)",
       dlLinuxTar: "Archive (.tar.gz)",
       verifySummary: "Build provenance verification & macOS Gatekeeper note",
       verifySub:
-        "Every binary includes free GitHub Sigstore build provenance and SHA256SUMS.txt. Because macOS builds use zero-cost ad-hoc signing instead of a paid $99/yr Apple Developer ID, verify the checksum and clear quarantine on first launch if prompted:",
-      allReleasesLink: "All Releases"
+        "Every binary ships with SHA256SUMS.txt and free GitHub Sigstore build provenance. Since macOS uses free ad-hoc signing instead of a paid $99/yr Apple Developer ID, verify the artifact and clear quarantine on first launch:",
+      allReleasesLink: "All Releases",
+      footerAuthor: "Created by Voraprot Seesod",
+      footerLicense: "MIT License",
+      copied: "Copied",
+      copyFailed: "Copy failed"
     },
     th: {
       skip: "ข้ามไปยังเนื้อหา",
@@ -73,55 +85,61 @@
       switchToDark: "สลับเป็นโหมดมืด",
       starLabel: "ดาว",
       heroMetaOss: "MIT Open Source",
-      heroMetaLocal: "ไร้คลาวด์",
-      heroTitle: "แพ็ก เข้ารหัส และคืนค่า .env สะอาดปลอดภัยทุกเครื่อง",
+      heroMetaAuthor: "พัฒนาโดย Voraprot Seesod",
+      heroTitle: "จัดการไฟล์ .env ให้ปลอดภัย ดูจุดต่าง และพกพาง่าย",
       heroSubtitle:
-        "พัฒนาด้วย Rust และ Slint สำหรับ Windows, macOS และ Linux ซ่อนความลับเป็นค่าเริ่มต้น เข้ารหัสซิป AES-256 ดูจุดต่างระดับตัวอักษร และสำรองไฟล์เดิมก่อนเขียนทับฟรีทั้งหมด",
+        "พัฒนาด้วย Rust และ Slint สำหรับ Windows, macOS และ Linux ซ่อนค่าความลับเป็นค่าเริ่มต้น เข้ารหัสซิป AES-256 และสำรองไฟล์ก่อนเขียนทับ — ทำงานออฟไลน์ 100%",
       heroDownloadDefault: "ดาวน์โหลด v1.0.0",
-      heroAllPlatforms: "ดูทุกแพลตฟอร์ม",
+      heroAllPlatforms: "ดูทุกแพลตฟอร์ม →",
       tabPack: "แพ็กและกรอง",
       tabAes: "เข้ารหัส AES-256",
       tabDiff: "เทียบจุดต่าง",
       tabLive: "ภาษาไทยและตั้งค่า",
+      stageNote: "ประมวลผลบนเครื่อง 100% · ไม่ส่งข้อมูลออกเน็ต",
       capPack:
-        "กรองหลายร้อยไฟล์ตามโฟลเดอร์ นามสกุล หรือชื่อตัวแปร โดยไม่เปิดเผยค่าความลับจริงบนหน้าจอ",
+        "สแกนหลายร้อยโฟลเดอร์ ค้นหาจากชื่อ key โดยไม่เปิดเผยความลับ และคัดลอกไฟล์ .zip ลงคลิปบอร์ดได้ทันที",
       capAes:
-        "เข้ารหัสไฟล์ .zip ด้วย WinZip AE-2 AES-256 และปลดล็อกในหน้า Restore ได้ทันที — ใช้ฟรีครบทุกฟีเจอร์",
+        "เข้ารหัสซิปด้วย WinZip AE-2 AES-256 และปลดล็อกในหน้า Restore ได้ทันที — ใช้ฟรีครบทุกฟีเจอร์",
       capDiff:
-        "เปรียบเทียบค่าที่เปลี่ยนระดับคอลัมน์กับไฟล์บนเครื่อง พร้อมสร้างไฟล์สำรองอัตโนมัติใน .envori-backups ก่อนเขียนทับ",
+        "เปรียบเทียบค่าที่เปลี่ยนระดับคอลัมน์กับไฟล์บนเครื่อง ก่อนกดคืนค่าทับของเดิม",
       capLive:
-        "สลับภาษา อังกฤษ / ไทย และธีมมืด/สว่างได้ทันที พร้อมซิงค์ไฟล์เรียลไทม์และโหมด --software สำหรับเซิร์ฟเวอร์",
-      p1Title: "ซ่อนค่าความลับอัตโนมัติ",
-      p1Body:
-        "ตรวจจับ Token, Secret, Password และ URL ในตัวแปรอัตโนมัติ พร้อมค้นหาเฉพาะชื่อ key เพื่อความปลอดภัยสูงสุด",
-      p2Title: "AES-256 และ Auto-Backup ฟรี",
-      p2Body:
-        "ปลดล็อกฟีเจอร์ความปลอดภัยระดับ Pro ทั้งหมดให้ใช้ฟรี ทั้งเข้ารหัสซิป AES-256 และสำรองไฟล์เดิมอัตโนมัติ",
-      p3Title: "ไม่ส่งข้อมูลออกเน็ต",
-      p3Body:
-        "ทำงานแบบ Offline 100% ตรวจสอบด้วย Trivy, Gitleaks, cargo-audit และมี Sigstore Provenance รับรอง",
+        "สลับภาษา อังกฤษ / ไทย พร้อมเฝ้าดูไฟล์เรียลไทม์ทุก OS และรองรับโหมด --software บนเซิร์ฟเวอร์",
+      demoKicker: "ทดลองระบบซ่อนความลับ",
+      demoTitle: "แยกแยะรหัสลับกับค่าตั้งค่าทั่วไปให้อัตโนมัติ",
+      demoBtnMasked: "ซ่อนค่าอยู่",
+      demoBtnVisible: "แสดงค่า",
+      demoBody:
+        "ตรวจจับ *_KEY, *_SECRET, *_TOKEN และรหัสใน URL เพื่อปิดบังค่าอัตโนมัติ ขณะที่ค่าอย่าง PORT และ NODE_ENV ยังอ่านง่าย",
+      c2Title: "AES-256 และ Auto-Backup ฟรี",
+      c2Body:
+        "ล็อกไฟล์ซิปด้วยรหัสผ่าน WinZip AE-2 และสร้างไฟล์สำรองย้อนหลังใน .envori-backups/ ก่อนเขียนทับ — แจกฟรีไม่มีค่าใช้จ่าย",
+      c3Title: "Zero Cloud · ผ่านการตรวจสอบแล้ว",
+      c3Body:
+        "ไม่มีการส่งสถิติออกเน็ต ป้องกัน Zip Path Traversal และตรวจสอบโค้ดด้วย Trivy, Gitleaks, cargo-audit และ Sigstore",
       dlTitle: "ดาวน์โหลด",
       dlSub:
         "คอมไพล์จาก GitHub Actions ครบทุก OS พร้อมไฟล์เช็กแฮช SHA-256 และ Build Provenance",
       statStarsLabel: "ดาวบน GitHub",
       statDownloadsLabel: "ยอดดาวน์โหลด",
       statReleaseLabel: "เวอร์ชัน",
-      dlWinDesc:
-        "ตัวติดตั้ง Inno Setup (ไม่ต้องใช้สิทธิ์ Admin) หรือไฟล์พกพา Portable .zip",
+      recommendedBadge: "OS ของคุณ",
+      dlWinDesc: "x86_64 · 7.1 MB ตัวติดตั้ง Inno Setup (ไม่ต้อง Admin) หรือ Portable .zip",
       dlWinBtn: "ตัวติดตั้ง (.exe)",
       dlWinPort: "ไฟล์พกพา (.zip)",
-      dlMacDesc:
-        "Universal Binary สำหรับ Apple Silicon และ Intel พร้อมเซ็น ad-hoc codesign",
+      dlMacDesc: "Universal (Apple Silicon + Intel) · 15.0 MB · เซ็น ad-hoc codesign",
       dlMacBtn: "Universal (.dmg)",
       dlMacZip: "App Bundle (.zip)",
-      dlLinuxDesc:
-        "รองรับ Wayland และ X11 ในรูปแบบแพ็กเกจ .deb หรือ .tar.gz",
-      dlLinuxDeb: "แพ็กเกจ (.deb)",
+      dlLinuxDesc: "x86_64 (Wayland / X11) · 7.1 MB แพ็กเกจ .deb หรือ .tar.gz",
+      dlLinuxDeb: "Debian (.deb)",
       dlLinuxTar: "ไฟล์ (.tar.gz)",
       verifySummary: "วิธีตรวจสอบ Build Provenance และหมายเหตุ macOS Gatekeeper",
       verifySub:
-        "ไฟล์ติดตั้งทุกชิ้นมี GitHub Sigstore Provenance และ SHA256SUMS.txt ครบ สำหรับ macOS ที่ใช้การเซ็นฟรีแบบ ad-hoc (ไม่มีค่าใบเซอร์ $99/ปี) ให้ตรวจสอบแฮชแล้วรันคำสั่งด้านล่างเมื่อเปิดครั้งแรก:",
-      allReleasesLink: "เวอร์ชันทั้งหมด"
+        "ไฟล์ติดตั้งทุกชิ้นมี SHA256SUMS.txt และ GitHub Sigstore Provenance สำหรับ macOS ที่เซ็นฟรีแบบ ad-hoc (ไม่มีค่าใบเซอร์ $99/ปี) ให้ตรวจสอบแฮชแล้วรันคำสั่งด้านล่างเมื่อเปิดครั้งแรก:",
+      allReleasesLink: "เวอร์ชันทั้งหมด",
+      footerAuthor: "พัฒนาโดย Voraprot Seesod",
+      footerLicense: "MIT License",
+      copied: "คัดลอกแล้ว",
+      copyFailed: "คัดลอกไม่สำเร็จ"
     }
   };
 
@@ -137,26 +155,30 @@
     var p = (navigator.platform || "").toLowerCase();
     if (uaData.indexOf("mac") !== -1 || p.indexOf("mac") !== -1 || ua.indexOf("mac os") !== -1) {
       return {
+        key: "mac",
         href: RELEASE_BASE + "Envori-macos-universal.dmg",
-        en: "Download for macOS",
-        th: "ดาวน์โหลดสำหรับ macOS"
+        en: "Download for macOS (.dmg)",
+        th: "ดาวน์โหลดสำหรับ macOS (.dmg)"
       };
     }
     if (uaData.indexOf("win") !== -1 || p.indexOf("win") !== -1 || ua.indexOf("windows") !== -1) {
       return {
+        key: "win",
         href: RELEASE_BASE + "Envori-Setup-windows-x86_64.exe",
-        en: "Download for Windows",
-        th: "ดาวน์โหลดสำหรับ Windows"
+        en: "Download for Windows (.exe)",
+        th: "ดาวน์โหลดสำหรับ Windows (.exe)"
       };
     }
     if (uaData.indexOf("linux") !== -1 || p.indexOf("linux") !== -1 || ua.indexOf("x11") !== -1) {
       return {
+        key: "linux",
         href: RELEASE_BASE + "envori_1.0.0_amd64.deb",
-        en: "Download for Linux",
-        th: "ดาวน์โหลดสำหรับ Linux"
+        en: "Download for Linux (.deb)",
+        th: "ดาวน์โหลดสำหรับ Linux (.deb)"
       };
     }
     return {
+      key: "default",
       href: "#downloads",
       en: "Download v1.0.0",
       th: "ดาวน์โหลด v1.0.0"
@@ -174,22 +196,14 @@
   function syncThemeScreenshots() {
     var darkActive = effectiveTheme() === "dark";
     var base = darkActive ? "assets/03_pack_dark" : "assets/05_pack_light";
-    var pairs = [
-      ["hero-source-webp", "hero-img"],
-      ["tab-pack-webp", "tab-pack-img"]
-    ];
-    for (var i = 0; i < pairs.length; i++) {
-      var wEl = document.getElementById(pairs[i][0]);
-      var iEl = document.getElementById(pairs[i][1]);
-      if (wEl && iEl) {
-        wEl.setAttribute("srcset", base + "-780w.webp 780w, " + base + ".webp 1040w");
-        iEl.setAttribute("src", base + ".png");
-      }
+    var wEl = document.getElementById("hero-source-webp");
+    var iEl = document.getElementById("hero-img");
+    if (wEl && iEl) {
+      wEl.setAttribute("srcset", base + "-780w.webp 780w, " + base + ".webp 1040w");
+      iEl.setAttribute("src", base + ".png");
     }
   }
 
-  // Two-state toggle following MWG dark-mode-toggle rules:
-  // store override only when it differs from OS default, remove when it matches OS.
   function toggleTheme() {
     var target = effectiveTheme() === "dark" ? "light" : "dark";
     var osTheme = mql.matches ? "dark" : "light";
@@ -203,6 +217,20 @@
       try { localStorage.setItem("envori-theme", target); } catch (_) {}
     }
     syncThemeScreenshots();
+  }
+
+  function applyOsMatchHighlights() {
+    var cards = document.querySelectorAll(".dl-card[data-os]");
+    for (var i = 0; i < cards.length; i++) {
+      var isMatch = cards[i].getAttribute("data-os") === osInfo.key;
+      if (isMatch) cards[i].setAttribute("data-os-match", "true");
+      else cards[i].removeAttribute("data-os-match");
+    }
+
+    var iconBox = document.getElementById("primary-os-icon");
+    if (iconBox) {
+      iconBox.innerHTML = OS_ICONS[osInfo.key] || "";
+    }
   }
 
   function applyLanguage(lang) {
@@ -225,6 +253,109 @@
     var langBtn = document.getElementById("lang-toggle");
     if (langBtn) {
       langBtn.textContent = currentLang === "th" ? "TH" : "EN";
+    }
+    syncMaskSimulatorLabel();
+  }
+
+  function syncMaskSimulatorLabel() {
+    var btn = document.getElementById("mask-sim-btn");
+    if (!btn) return;
+    var masked = btn.getAttribute("aria-pressed") !== "false";
+    var dict = I18N[currentLang];
+    btn.textContent = masked ? dict.demoBtnMasked : dict.demoBtnVisible;
+  }
+
+  function initMaskSimulator() {
+    var btn = document.getElementById("mask-sim-btn");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      var nextMasked = btn.getAttribute("aria-pressed") === "false";
+      btn.setAttribute("aria-pressed", nextMasked ? "true" : "false");
+      var secrets = document.querySelectorAll(".env-v-secret[data-secret]");
+      for (var i = 0; i < secrets.length; i++) {
+        if (nextMasked) {
+          secrets[i].textContent = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+          secrets[i].removeAttribute("data-revealed");
+        } else {
+          secrets[i].textContent = secrets[i].getAttribute("data-secret") || "";
+          secrets[i].setAttribute("data-revealed", "true");
+        }
+      }
+      syncMaskSimulatorLabel();
+    });
+  }
+
+  function initCopyButtons() {
+    var timers = new WeakMap();
+    var lastMessage = "";
+
+    function report(button, ok) {
+      var tip = button.nextElementSibling;
+      clearTimeout(timers.get(button));
+      button.removeAttribute("data-copied");
+      button.removeAttribute("data-failed");
+      var dict = I18N[currentLang];
+      var message = ok ? dict.copied : dict.copyFailed;
+      if (message === lastMessage) message += "\u00A0";
+      lastMessage = message;
+      if (tip) tip.textContent = "";
+      void button.offsetWidth;
+      button.setAttribute(ok ? "data-copied" : "data-failed", "");
+      requestAnimationFrame(function () {
+        if (tip) tip.textContent = message;
+      });
+      timers.set(button, setTimeout(function () {
+        button.removeAttribute("data-copied");
+        button.removeAttribute("data-failed");
+        if (tip) tip.textContent = "";
+      }, 2000));
+    }
+
+    function legacyCopy(text) {
+      var prev = document.activeElement;
+      var field = Object.assign(document.createElement("textarea"), { value: text });
+      field.setAttribute("readonly", "");
+      field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+      document.body.append(field);
+      field.select();
+      try {
+        return document.execCommand("copy");
+      } finally {
+        field.remove();
+        if (prev && typeof prev.focus === "function") prev.focus({ preventScroll: true });
+      }
+    }
+
+    async function copyTarget(button, target) {
+      var text = target.matches("input, textarea")
+        ? target.value
+        : (target.innerText || target.textContent || "").trim();
+      if (!text) return;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          await navigator.clipboard.writeText(text);
+          report(button, true);
+          return;
+        }
+      } catch (_) {}
+      if (legacyCopy(text)) report(button, true);
+      else report(button, false);
+    }
+
+    if ("CommandEvent" in window) {
+      document.addEventListener("command", function (ev) {
+        if (ev.command && ev.command.indexOf("--copy") === 0 && ev.source && ev.target) {
+          copyTarget(ev.source, ev.target);
+        }
+      }, true);
+    } else {
+      document.addEventListener("click", function (ev) {
+        if (ev.defaultPrevented) return;
+        var button = ev.target.closest('button[command^="--copy"]');
+        if (!button) return;
+        var target = document.getElementById(button.getAttribute("commandfor"));
+        if (target) copyTarget(button, target);
+      });
     }
   }
 
@@ -285,7 +416,6 @@
       }
     });
 
-    // Active section indicator while scrolling between Home and Downloads
     if ("IntersectionObserver" in window) {
       var dlSection = document.getElementById("downloads");
       var homeLink = menu.querySelector('a[data-nav-link="home"]');
@@ -305,7 +435,6 @@
       }
     }
 
-    // Fallback for browsers without CSS scroll-state container queries
     if (!CSS.supports("container-type", "scroll-state")) {
       var lastY = window.scrollY;
       window.addEventListener("scroll", function () {
@@ -414,6 +543,7 @@
 
   function init() {
     syncThemeScreenshots();
+    applyOsMatchHighlights();
 
     var themeBtn = document.getElementById("theme-toggle");
     if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
@@ -438,6 +568,8 @@
     initNavbar();
     applyLanguage("en");
     initTabs();
+    initMaskSimulator();
+    initCopyButtons();
     fetchGitHubStats();
   }
 

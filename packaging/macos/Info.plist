@@ -29,6 +29,6 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>
-    <string>MIT License - Envori Contributors. Built with Rust and Slint.</string>
+    <string>MIT License - Voraprot Seesod. Built with Rust and Slint.</string>
 </dict>
 </plist>
