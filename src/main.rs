@@ -2,7 +2,7 @@
 
 use envori::core::{
     build_pack_filter_chips, build_tree_lines, compute_pack_tree_fingerprint,
-    compute_restore_fingerprint, find_matching_key, format_bytes, format_diff_entry,
+    compute_restore_fingerprint, find_matching_key, format_bytes, format_diff_entry_i18n,
     format_env_tag_label, inspect_zip_for_restore, is_excluded_path, pack_env_files,
     parse_peek_lines, restore_env_files, scan_env_files, DiffKind, EnvEntry, FilterChipSpec,
     RestoreEntry, RestoreFingerprint,
@@ -11,7 +11,9 @@ use envori::platform::{
     clean_display_path, clean_parent_dir, copy_file_to_clipboard, copy_text_to_clipboard,
     open_in_explorer, send_os_notification,
 };
-use envori::{AppWindow, DiffItem, FilterChipItem, PackItem, PeekLineItem, RestoreItem, Theme};
+use envori::{
+    AppWindow, DiffItem, FilterChipItem, I18n, PackItem, PeekLineItem, RestoreItem, Theme,
+};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Global, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -161,19 +163,40 @@ fn is_system_dark_mode() -> bool {
     true
 }
 
+fn is_thai(ui: &AppWindow) -> bool {
+    I18n::get(ui).get_thai()
+}
+
 fn set_status(ui: &AppWindow, msg: impl Into<String>, is_error: bool) {
     ui.set_status_is_error(is_error);
     ui.set_status_message(msg.into().into());
 }
 
-fn specs_to_chips(specs: &[FilterChipSpec], active_id: &str) -> ModelRc<FilterChipItem> {
+fn specs_to_chips(
+    specs: &[FilterChipSpec],
+    active_id: &str,
+    is_repo: bool,
+    thai: bool,
+) -> ModelRc<FilterChipItem> {
     let items: Vec<FilterChipItem> = specs
         .iter()
-        .map(|s| FilterChipItem {
-            id: s.id.clone().into(),
-            label: s.label.clone().into(),
-            count: s.count as i32,
-            active: s.id == active_id,
+        .map(|s| {
+            let label = if s.id == "all" {
+                match (is_repo, thai) {
+                    (false, true) => "ทั้งหมด".to_string(),
+                    (false, false) => "All".to_string(),
+                    (true, true) => "ทุกโฟลเดอร์".to_string(),
+                    (true, false) => "All Folders".to_string(),
+                }
+            } else {
+                s.label.clone()
+            };
+            FilterChipItem {
+                id: s.id.clone().into(),
+                label: label.into(),
+                count: s.count as i32,
+                active: s.id == active_id,
+            }
         })
         .collect();
     ModelRc::new(VecModel::from(items))
@@ -205,7 +228,12 @@ fn load_folder_into_pack(ui: &AppWindow, state: &mut AppState, folder: PathBuf) 
             ui.set_selected_pack_index(0);
             refresh_pack_model(ui, state);
             ui.set_active_screen(1);
-            set_status(ui, format!("Loaded {} .env file(s)", count), false);
+            let msg = if is_thai(ui) {
+                format!("โหลดไฟล์ .env แล้ว {} ไฟล์", count)
+            } else {
+                format!("Loaded {} .env files", count)
+            };
+            set_status(ui, msg, false);
         }
         Err(err) => set_status(ui, err, true),
     }
@@ -254,11 +282,12 @@ fn reconcile_pack_live(ui: &AppWindow, state: &mut AppState) -> bool {
                 state.all_pack_entries.clear();
                 state.pack_checked.clear();
                 refresh_pack_model_preserving(ui, state, None);
-                set_status(
-                    ui,
-                    "Source folder moved or deleted — watching for changes...",
-                    true,
-                );
+                let msg = if is_thai(ui) {
+                    "ไม่พบโฟลเดอร์ต้นทาง กำลังรอโฟลเดอร์กลับมา..."
+                } else {
+                    "Source folder missing. Waiting for folder..."
+                };
+                set_status(ui, msg, true);
                 return true;
             }
             false
@@ -345,11 +374,12 @@ fn inspect_and_apply_restore(
             ui.set_selected_restore_index(0);
             refresh_restore_model(ui, state);
             ui.set_active_screen(3);
-            set_status(
-                ui,
-                format!("Opened {} ({} files)", ui.get_restore_zip_text(), count),
-                false,
-            );
+            let msg = if is_thai(ui) {
+                format!("เปิดไฟล์ {} แล้ว ({} ไฟล์)", ui.get_restore_zip_text(), count)
+            } else {
+                format!("Opened {} ({} files)", ui.get_restore_zip_text(), count)
+            };
+            set_status(ui, msg, false);
         }
         Err(err) => set_status(ui, err, true),
     }
@@ -377,11 +407,12 @@ fn reconcile_restore_live(ui: &AppWindow, state: &mut AppState) -> bool {
         if !state.restore_zip_missing {
             state.restore_zip_missing = true;
             ui.set_restore_zip_missing(true);
-            set_status(
-                ui,
-                "Source .zip missing on disk — waiting for it to be restored...",
-                true,
-            );
+            let msg = if is_thai(ui) {
+                "ไม่พบไฟล์ .zip ต้นทาง กำลังรอไฟล์กลับมา..."
+            } else {
+                "Archive file missing. Waiting for file..."
+            };
+            set_status(ui, msg, true);
             return true;
         }
         return false;
@@ -444,7 +475,12 @@ fn reconcile_restore_live(ui: &AppWindow, state: &mut AppState) -> bool {
     refresh_restore_model(ui, state);
 
     if was_missing {
-        set_status(ui, "Source .zip returned — reloaded live!", false);
+        let msg = if is_thai(ui) {
+            "โหลดไฟล์ .zip กลับคืนมาแล้ว"
+        } else {
+            "Archive reloaded"
+        };
+        set_status(ui, msg, false);
     }
     true
 }
@@ -461,7 +497,12 @@ fn set_restore_target_folder(ui: &AppWindow, state: &mut AppState, target: PathB
 
     if let Some(zip_path) = state.restore_zip_path.clone() {
         inspect_and_apply_restore(ui, state, zip_path, Some(target));
-        set_status(ui, format!("Updated restore target: {}", display), false);
+        let msg = if is_thai(ui) {
+            format!("เปลี่ยนโฟลเดอร์ปลายทาง: {}", display)
+        } else {
+            format!("Restore target updated: {}", display)
+        };
+        set_status(ui, msg, false);
     } else {
         let rel_paths: Vec<String> = state
             .restore_entries
@@ -473,14 +514,12 @@ fn set_restore_target_folder(ui: &AppWindow, state: &mut AppState, target: PathB
             .as_deref()
             .map(|zp| compute_restore_fingerprint(zp, Some(&target), &rel_paths));
         ui.set_active_screen(3);
-        set_status(
-            ui,
-            format!(
-                "Restore target set to {} — now drop or open a .zip archive",
-                display
-            ),
-            false,
-        );
+        let msg = if is_thai(ui) {
+            format!("เลือกปลายทาง {} แล้ว กรุณาลากหรือเปิดไฟล์ .zip", display)
+        } else {
+            format!("Target set to {}. Open or drop a .zip archive.", display)
+        };
+        set_status(ui, msg, false);
     }
 }
 
@@ -529,32 +568,52 @@ fn refresh_pack_model_preserving(
         ui.set_active_repo_filter("all".into());
     }
 
+    let thai = is_thai(ui);
     let env_count = env_specs
         .iter()
         .find(|c| c.id == active_env)
         .map(|c| c.count)
         .unwrap_or(0);
     let env_label = if active_env == "all" {
-        format!("Env: All ({})", env_count)
+        if thai {
+            format!("ประเภท: ทั้งหมด ({})", env_count)
+        } else {
+            format!("Env: All ({})", env_count)
+        }
+    } else if thai {
+        format!(
+            "ประเภท: {} ({})",
+            format_env_tag_label(&active_env),
+            env_count
+        )
     } else {
         format!("Env: {} ({})", format_env_tag_label(&active_env), env_count)
     };
     ui.set_env_dropdown_label(env_label.into());
 
     let repo_label = if active_repo == "all" {
-        format!("Repo: All ({})", repo_specs.len().saturating_sub(1))
+        let n = repo_specs.len().saturating_sub(1);
+        if thai {
+            format!("โฟลเดอร์: ทั้งหมด ({})", n)
+        } else {
+            format!("Folder: All ({})", n)
+        }
     } else {
         let rc = repo_specs
             .iter()
             .find(|c| c.id == active_repo)
             .map(|c| c.count)
             .unwrap_or(0);
-        format!("Repo: {} ({})", active_repo, rc)
+        if thai {
+            format!("โฟลเดอร์: {} ({})", active_repo, rc)
+        } else {
+            format!("Folder: {} ({})", active_repo, rc)
+        }
     };
     ui.set_repo_dropdown_label(repo_label.into());
 
-    ui.set_pack_env_chips(specs_to_chips(&env_specs, &active_env));
-    ui.set_pack_repo_chips(specs_to_chips(&repo_specs, &active_repo));
+    ui.set_pack_env_chips(specs_to_chips(&env_specs, &active_env, false, thai));
+    ui.set_pack_repo_chips(specs_to_chips(&repo_specs, &active_repo, true, thai));
     refresh_repo_dropdown_list(ui);
 
     state.visible_indices.clear();
@@ -619,9 +678,12 @@ fn refresh_pack_model_preserving(
     });
     ui.set_pack_items(ModelRc::new(VecModel::from(items)));
     ui.set_pack_selected_count(selected_count as i32);
-    ui.set_pack_summary_text(
-        format!("{} of {} files selected", selected_count, total_visible).into(),
-    );
+    let summary = if thai {
+        format!("เลือก {} จาก {} ไฟล์", selected_count, total_visible)
+    } else {
+        format!("{} of {} files selected", selected_count, total_visible)
+    };
+    ui.set_pack_summary_text(summary.into());
 
     if total_visible > 0 {
         let target_row = if let Some(r) = preserved_row {
@@ -638,7 +700,14 @@ fn refresh_pack_model_preserving(
         update_peek(ui, state, target_row);
     } else {
         ui.set_selected_pack_index(-1);
-        ui.set_peek_filename("No matching files".into());
+        ui.set_peek_filename(
+            if thai {
+                "ไม่พบไฟล์ที่ตรงกัน"
+            } else {
+                "No matching files"
+            }
+            .into(),
+        );
         ui.set_peek_full_path("".into());
         ui.set_peek_dir_path("".into());
         ui.set_peek_lines(ModelRc::new(VecModel::from(Vec::<PeekLineItem>::new())));
@@ -702,13 +771,17 @@ fn refresh_restore_model(ui: &AppWindow, state: &AppState) {
         });
     }
 
+    let thai = is_thai(ui);
     ui.set_restore_items(ModelRc::new(VecModel::from(items)));
     ui.set_restore_selected_count(selected_count as i32);
     ui.set_restore_new_count(new_count as i32);
     ui.set_restore_conflict_count(conflict_count as i32);
-    ui.set_restore_summary_text(
-        format!("{} New  •  {} Conflict", new_count, conflict_count).into(),
-    );
+    let r_summary = if thai {
+        format!("ใหม่ {} / ซ้ำ {}", new_count, conflict_count)
+    } else {
+        format!("{} new, {} existing", new_count, conflict_count)
+    };
+    ui.set_restore_summary_text(r_summary.into());
 
     if !state.restore_entries.is_empty() {
         let cur = ui.get_selected_restore_index();
@@ -748,6 +821,7 @@ fn update_diff_preview(ui: &AppWindow, state: &AppState, row: usize) {
 
     let masked = ui.get_diff_mask_secrets();
     let only_changes = ui.get_diff_only_changes();
+    let thai = is_thai(ui);
 
     let mut changed_n = 0usize;
     let mut added_n = 0usize;
@@ -762,22 +836,34 @@ fn update_diff_preview(ui: &AppWindow, state: &AppState, row: usize) {
     }
     let mut parts = Vec::new();
     if changed_n > 0 {
-        parts.push(format!("~{} changed", changed_n));
+        parts.push(if thai {
+            format!("เปลี่ยน {}", changed_n)
+        } else {
+            format!("{} changed", changed_n)
+        });
     }
     if added_n > 0 {
-        parts.push(format!("+{} added", added_n));
+        parts.push(if thai {
+            format!("เพิ่ม {}", added_n)
+        } else {
+            format!("{} added", added_n)
+        });
     }
     if removed_n > 0 {
-        parts.push(format!("-{} removed", removed_n));
+        parts.push(if thai {
+            format!("หาย {}", removed_n)
+        } else {
+            format!("{} removed", removed_n)
+        });
     }
-    ui.set_diff_summary_text(parts.join("  ").into());
+    ui.set_diff_summary_text(parts.join(", ").into());
 
     let diffs: Vec<DiffItem> = entry
         .diff_lines
         .iter()
         .filter(|d| !only_changes || d.kind != DiffKind::Unchanged)
         .map(|d| {
-            let row = format_diff_entry(d, masked);
+            let row = format_diff_entry_i18n(d, masked, thai);
             DiffItem {
                 key: row.key.into(),
                 kind: match row.kind {
@@ -909,7 +995,12 @@ fn main() -> Result<(), slint::PlatformError> {
                             load_zip_into_restore(&ui, &mut st, path.clone());
                             live_watcher.borrow_mut().sync_targets(&st);
                         } else {
-                            set_status(&ui, "Please drop a project folder or a .zip archive", true);
+                            let msg = if is_thai(&ui) {
+                                "กรุณาวางโฟลเดอร์โปรเจกต์หรือไฟล์ .zip"
+                            } else {
+                                "Drop a project folder or .zip archive"
+                            };
+                            set_status(&ui, msg, true);
                         }
                     }
                     EventResult::Propagate
@@ -1002,7 +1093,12 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_selected_pack_index(0);
             let mut st = state.borrow_mut();
             refresh_pack_model(&ui, &mut st);
-            set_status(&ui, "Cleared all pack filters", false);
+            let msg = if is_thai(&ui) {
+                "ล้างตัวกรองทั้งหมดแล้ว"
+            } else {
+                "Filters cleared"
+            };
+            set_status(&ui, msg, false);
         });
     }
 
@@ -1070,15 +1166,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             refresh_pack_model(&ui, &mut st);
-            set_status(
-                &ui,
-                if val {
-                    format!("Selected {} visible .env file(s)", vis_len)
-                } else {
-                    "Cleared visible selection".to_string()
-                },
-                false,
-            );
+            let thai = is_thai(&ui);
+            let msg = match (val, thai) {
+                (true, true) => format!("เลือกแล้ว {} ไฟล์", vis_len),
+                (true, false) => format!("Selected {} visible files", vis_len),
+                (false, true) => "ล้างรายการที่เลือกแล้ว".to_string(),
+                (false, false) => "Selection cleared".to_string(),
+            };
+            set_status(&ui, msg, false);
         });
     }
 
@@ -1168,25 +1263,47 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_last_zip_path(clean_zip.clone().into());
                     ui.set_last_zip_dir(clean_dir.into());
                     ui.set_last_zip_summary(
-                        format!(
-                            "{}  •  {} file(s)  •  {}",
-                            file_name,
-                            manifest.total_files,
-                            format_bytes(size)
-                        )
+                        if is_thai(&ui) {
+                            format!(
+                                "{} ({} ไฟล์, {})",
+                                file_name,
+                                manifest.total_files,
+                                format_bytes(size)
+                            )
+                        } else {
+                            format!(
+                                "{} ({} files, {})",
+                                file_name,
+                                manifest.total_files,
+                                format_bytes(size)
+                            )
+                        }
                         .into(),
                     );
                     ui.set_last_tree_preview(tree.into());
                     ui.set_active_screen(2);
-                    set_status(&ui, format!("Saved {}", clean_zip), false);
+                    let thai = is_thai(&ui);
+                    let status = if thai {
+                        format!("บันทึกแล้ว {}", clean_zip)
+                    } else {
+                        format!("Saved {}", clean_zip)
+                    };
+                    set_status(&ui, status, false);
                     if ui.get_os_notifications_enabled() {
-                        send_os_notification(
-                            "Envori — Package Ready",
-                            &format!(
-                                "Packed {} .env file(s) into {}",
-                                manifest.total_files, file_name
-                            ),
-                        );
+                        if thai {
+                            send_os_notification(
+                                "สร้างแพ็กเกจสำเร็จ",
+                                &format!("แพ็ก {} ไฟล์ลงใน {} แล้ว", manifest.total_files, file_name),
+                            );
+                        } else {
+                            send_os_notification(
+                                "Package created",
+                                &format!(
+                                    "Packed {} files into {}",
+                                    manifest.total_files, file_name
+                                ),
+                            );
+                        }
                     }
                 }
                 Err(err) => set_status(&ui, err, true),
@@ -1200,16 +1317,25 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_copy_zip_file(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             let st = state.borrow();
+            let thai = is_thai(&ui);
             let Some(zip_path) = &st.last_zip_path else {
-                set_status(&ui, "No generated .zip file to copy.", true);
+                let msg = if thai {
+                    "ยังไม่มีไฟล์ .zip สำหรับคัดลอก"
+                } else {
+                    "No archive file to copy."
+                };
+                set_status(&ui, msg, true);
                 return;
             };
             match copy_file_to_clipboard(zip_path) {
-                Ok(()) => set_status(
-                    &ui,
-                    "Copied .zip file to clipboard — press Ctrl+V in chat or Explorer to paste!",
-                    false,
-                ),
+                Ok(()) => {
+                    let msg = if thai {
+                        "คัดลอกไฟล์ .zip ลงคลิปบอร์ดแล้ว (กด Ctrl+V เพื่อวาง)"
+                    } else {
+                        "Copied archive file to clipboard"
+                    };
+                    set_status(&ui, msg, false);
+                }
                 Err(err) => set_status(&ui, err, true),
             }
         });
@@ -1220,13 +1346,17 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_copy_text_path(move |text| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let raw = text.to_string();
+            let thai = is_thai(&ui);
             match copy_text_to_clipboard(&raw) {
                 Ok(()) => {
                     let banner = if raw.contains('\n') {
-                        format!(
-                            "Copied directory tree ({} lines) to clipboard!",
-                            raw.lines().count()
-                        )
+                        if thai {
+                            format!("คัดลอกโครงสร้างโฟลเดอร์ ({} บรรทัด) แล้ว", raw.lines().count())
+                        } else {
+                            format!("Copied directory tree ({} lines)", raw.lines().count())
+                        }
+                    } else if thai {
+                        format!("คัดลอกแล้ว: {}", raw)
                     } else {
                         format!("Copied: {}", raw)
                     };
@@ -1242,8 +1372,16 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_show_in_explorer(move |path_str| {
             let Some(ui) = ui_weak.upgrade() else { return };
             let path = PathBuf::from(path_str.as_str());
+            let thai = is_thai(&ui);
             match open_in_explorer(&path) {
-                Ok(opened) => set_status(&ui, format!("Opened in Explorer: {}", opened), false),
+                Ok(opened) => {
+                    let msg = if thai {
+                        format!("เปิดใน Explorer: {}", opened)
+                    } else {
+                        format!("Opened in Explorer: {}", opened)
+                    };
+                    set_status(&ui, msg, false);
+                }
                 Err(err) => set_status(&ui, err, true),
             }
         });
@@ -1255,9 +1393,17 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_open_output_folder(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             let st = state.borrow();
+            let thai = is_thai(&ui);
             if let Some(zip_path) = &st.last_zip_path {
                 match open_in_explorer(zip_path) {
-                    Ok(opened) => set_status(&ui, format!("Opened in Explorer: {}", opened), false),
+                    Ok(opened) => {
+                        let msg = if thai {
+                            format!("เปิดใน Explorer: {}", opened)
+                        } else {
+                            format!("Opened in Explorer: {}", opened)
+                        };
+                        set_status(&ui, msg, false);
+                    }
                     Err(err) => set_status(&ui, err, true),
                 }
             }
@@ -1337,15 +1483,14 @@ fn main() -> Result<(), slint::PlatformError> {
             let total = st.restore_checked.len();
             ui.set_restore_select_mode(if val { 1 } else { 4 });
             refresh_restore_model(&ui, &st);
-            set_status(
-                &ui,
-                if val {
-                    format!("Selected all {} file(s) for restore", total)
-                } else {
-                    "Cleared restore selection (0 files selected)".to_string()
-                },
-                false,
-            );
+            let thai = is_thai(&ui);
+            let msg = match (val, thai) {
+                (true, true) => format!("เลือกทั้ง {} ไฟล์สำหรับคืนค่า", total),
+                (true, false) => format!("Selected all {} files for restore", total),
+                (false, true) => "ล้างการเลือกรายการคืนค่าแล้ว".to_string(),
+                (false, false) => "Restore selection cleared".to_string(),
+            };
+            set_status(&ui, msg, false);
         });
     }
 
@@ -1361,21 +1506,25 @@ fn main() -> Result<(), slint::PlatformError> {
             st.restore_checked = flags;
             ui.set_restore_select_mode(2);
             refresh_restore_model(&ui, &st);
-            set_status(
-                &ui,
-                if new_count > 0 {
+            let thai = is_thai(&ui);
+            let msg = if new_count > 0 {
+                if thai {
                     format!(
-                        "Selected {} new file(s) only (skipping {} existing)",
+                        "เลือกเฉพาะไฟล์ใหม่ {} ไฟล์ (ข้ามไฟล์ซ้ำ {})",
                         new_count, conflict_count
                     )
                 } else {
                     format!(
-                        "No new files — all {} file(s) already exist at target",
-                        conflict_count
+                        "Selected {} new files (skipping {} existing)",
+                        new_count, conflict_count
                     )
-                },
-                new_count == 0,
-            );
+                }
+            } else if thai {
+                format!("ไม่มีไฟล์ใหม่ (ไฟล์ทั้ง {} รายการมีอยู่แล้ว)", conflict_count)
+            } else {
+                format!("All {} files already exist at target", conflict_count)
+            };
+            set_status(&ui, msg, new_count == 0);
         });
     }
 
@@ -1390,15 +1539,19 @@ fn main() -> Result<(), slint::PlatformError> {
             st.restore_checked = flags;
             ui.set_restore_select_mode(3);
             refresh_restore_model(&ui, &st);
-            set_status(
-                &ui,
-                if conflict_count > 0 {
-                    format!("Selected {} existing (conflict) file(s)", conflict_count)
+            let thai = is_thai(&ui);
+            let msg = if conflict_count > 0 {
+                if thai {
+                    format!("เลือกไฟล์ที่มีอยู่แล้ว {} ไฟล์", conflict_count)
                 } else {
-                    "No conflicting files at target folder".to_string()
-                },
-                conflict_count == 0,
-            );
+                    format!("Selected {} existing files", conflict_count)
+                }
+            } else if thai {
+                "ไม่พบไฟล์ซ้ำที่โฟลเดอร์ปลายทาง".to_string()
+            } else {
+                "No existing files at target folder".to_string()
+            };
+            set_status(&ui, msg, conflict_count == 0);
         });
     }
 
@@ -1409,12 +1562,23 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_run_restore(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             let mut st = state.borrow_mut();
+            let thai = is_thai(&ui);
             let Some(zip_path) = st.restore_zip_path.clone() else {
-                set_status(&ui, "Choose or drop a .zip archive first.", true);
+                let msg = if thai {
+                    "กรุณาเลือกหรือลากไฟล์ .zip เข้ามาก่อน"
+                } else {
+                    "Choose or drop a .zip archive first."
+                };
+                set_status(&ui, msg, true);
                 return;
             };
             let Some(target) = st.restore_target_dir.clone() else {
-                set_status(&ui, "Choose or drop a restore target folder first.", true);
+                let msg = if thai {
+                    "กรุณาเลือกโฟลเดอร์ปลายทางก่อน"
+                } else {
+                    "Choose or drop a restore target folder first."
+                };
+                set_status(&ui, msg, true);
                 return;
             };
             let selected: Vec<String> = st
@@ -1435,16 +1599,24 @@ fn main() -> Result<(), slint::PlatformError> {
                     let display = clean_display_path(&target);
                     reconcile_restore_live(&ui, &mut st);
                     live_watcher.borrow_mut().sync_targets(&st);
-                    set_status(
-                        &ui,
-                        format!("Restored {} .env file(s) into {}", count, display),
-                        false,
-                    );
+                    let msg = if thai {
+                        format!("คืนค่าแล้ว {} ไฟล์ ไปยัง {}", count, display)
+                    } else {
+                        format!("Restored {} files into {}", count, display)
+                    };
+                    set_status(&ui, msg, false);
                     if ui.get_os_notifications_enabled() {
-                        send_os_notification(
-                            "Envori — Restore Complete",
-                            &format!("Restored {} .env file(s) into {}", count, display),
-                        );
+                        if thai {
+                            send_os_notification(
+                                "คืนค่าเสร็จสิ้น",
+                                &format!("คืนค่าแล้ว {} ไฟล์ ไปยัง {}", count, display),
+                            );
+                        } else {
+                            send_os_notification(
+                                "Restore complete",
+                                &format!("Restored {} files into {}", count, display),
+                            );
+                        }
                     }
                 }
                 Err(err) => set_status(&ui, err, true),
@@ -1463,6 +1635,51 @@ fn main() -> Result<(), slint::PlatformError> {
                 _ => is_system_dark_mode(),
             };
             Theme::get(&ui).set_dark_mode(dark);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_set_language(move |thai| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            I18n::get(&ui).set_thai(thai);
+            let mut st = state.borrow_mut();
+            refresh_pack_model(&ui, &mut st);
+            refresh_restore_model(&ui, &st);
+            set_status(
+                &ui,
+                if thai {
+                    "เปลี่ยนเป็นภาษาไทยแล้ว"
+                } else {
+                    "Switched language to English"
+                },
+                false,
+            );
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        let live_watcher = Rc::clone(&live_watcher);
+        ui.on_manual_rescan(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            st.pack_fingerprint.clear();
+            st.restore_fingerprint = None;
+            reconcile_pack_live(&ui, &mut st);
+            reconcile_restore_live(&ui, &mut st);
+            live_watcher.borrow_mut().sync_targets(&st);
+            set_status(
+                &ui,
+                if is_thai(&ui) {
+                    "ซิงค์ข้อมูลล่าสุดเรียบร้อยแล้ว"
+                } else {
+                    "Workspace synced"
+                },
+                false,
+            );
         });
     }
 

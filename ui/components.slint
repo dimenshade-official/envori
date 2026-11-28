@@ -34,6 +34,102 @@ export global Theme {
     out property <color> shadow: dark-mode ? #00000080 : #0f172a18;
 }
 
+export global I18n {
+    in-out property <bool> thai: false;
+
+    out property <string> tab-pack: thai ? "แพ็กไฟล์" : "Pack";
+    out property <string> tab-restore: thai ? "คืนค่า" : "Restore";
+
+    out property <string> home-drop-active: thai ? "ปล่อยเพื่อโหลด" : "Drop to load";
+    out property <string> home-title: thai ? "ลากโฟลเดอร์โปรเจกต์หรือไฟล์ .zip มาวาง" : "Drop a project folder or .zip archive";
+    out property <string> home-subtitle: thai ? "เลือกโฟลเดอร์เพื่อแพ็กไฟล์ .env หรือเปิดไฟล์ .zip เพื่อคืนค่าตามโครงสร้างเดิม" : "Choose a folder to collect .env files, or open a .zip to restore paths.";
+    out property <string> choose-folder: thai ? "เลือกโฟลเดอร์..." : "Choose Folder...";
+    out property <string> open-zip: thai ? "เปิด .zip..." : "Open .zip...";
+
+    out property <string> copy-path: thai ? "คัดลอก Path" : "Copy Path";
+    out property <string> copy-dir: thai ? "คัดลอกโฟลเดอร์" : "Copy Dir";
+    out property <string> explorer: thai ? "เปิดโฟลเดอร์" : "Explorer";
+    out property <string> switch-folder: thai ? "เปลี่ยน..." : "Switch...";
+    out property <string> live-badge: thai ? "สด" : "Live";
+
+    out property <string> search-placeholder: thai ? "ค้นหา path, โฟลเดอร์ หรือชื่อ key..." : "Search path, repo, or key name...";
+    out property <string> hide-example: thai ? "ซ่อน .example" : "Hide .example";
+    out property <string> reset: thai ? "รีเซ็ต" : "Reset";
+    out property <string> select-all: thai ? "เลือกทั้งหมด" : "Select All";
+    out property <string> clear: thai ? "ล้าง" : "Clear";
+    out property <string> no-matching-files: thai ? "ไม่พบไฟล์ .env ที่ตรงกับตัวกรอง" : "No .env files match current filters";
+    out property <string> pack-key-hints: thai ? "↑↓ เลื่อน  /  Space เลือก  /  Ctrl+F ค้นหา" : "↑↓ Navigate  /  Space Toggle  /  Ctrl+F Search";
+
+    out property <string> quick-peek: thai ? "ตัวอย่างไฟล์" : "Quick Peek";
+    out property <string> masked: thai ? "ซ่อนค่า" : "Masked";
+    out property <string> visible: thai ? "แสดงค่า" : "Visible";
+    out property <string> empty-preview: thai ? "เลือกไฟล์ .env เพื่อดูตัวอย่าง" : "Select a .env file to preview";
+    out property <string> empty-file: thai ? "ไฟล์ว่าง (0 B)" : "Empty file (0 B)";
+    out property <string> archive-note: thai ? "ซิปมีไฟล์ README_ENV_PATHS.txt และ env_manifest.json แนบมาด้วย" : "Includes README_ENV_PATHS.txt and env_manifest.json inside .zip";
+    out property <string> output-label: thai ? "ชื่อไฟล์:" : "Output:";
+
+    out property <string> filter-variant-title: thai ? "กรองตามนามสกุลไฟล์" : "Filter by variant";
+    out property <string> filter-repo-title: thai ? "กรองตามโฟลเดอร์" : "Filter by folder";
+    out property <string> find-repo-placeholder: thai ? "ค้นหาโฟลเดอร์..." : "Find folder...";
+    out property <string> no-matching-repo: thai ? "ไม่พบโฟลเดอร์ที่ตรงกัน" : "No matching folder";
+
+    out property <string> package-created: thai ? "สร้างแพ็กเกจสำเร็จ" : "Package created";
+    out property <string> back: thai ? "กลับ" : "Back";
+    out property <string> tree-title: thai ? "โครงสร้างโฟลเดอร์ (README_ENV_PATHS.txt)" : "Directory map (README_ENV_PATHS.txt)";
+    out property <string> copy-tree: thai ? "คัดลอก Tree" : "Copy Tree";
+    out property <string> copy-zip-file: thai ? "คัดลอกไฟล์ .zip" : "Copy .zip File";
+    out property <string> open-folder: thai ? "เปิดโฟลเดอร์" : "Open Folder";
+    out property <string> done: thai ? "เสร็จสิ้น" : "Done";
+
+    out property <string> source-zip-label: thai ? "ไฟล์ .zip:" : "Source .zip:";
+    out property <string> source-zip-ph: thai ? "ลากไฟล์ .zip มาวางหรือกดเลือก" : "Drop a .zip archive here or browse";
+    out property <string> target-dir-label: thai ? "ปลายทาง:" : "Target Dir:";
+    out property <string> target-dir-ph: thai ? "ลากโฟลเดอร์ปลายทางมาวางหรือกดเลือก" : "Drop destination folder here or choose";
+    out property <string> change-zip: thai ? "เปลี่ยน .zip..." : "Change .zip...";
+    out property <string> choose-target: thai ? "เลือกปลายทาง..." : "Choose Target...";
+    out property <string> choose-target-folder: thai ? "เลือกโฟลเดอร์ปลายทาง..." : "Choose Target Folder...";
+    out property <string> zip-missing-wait: thai ? "ไม่พบไฟล์ (รอไฟล์กลับ)" : "Missing (waiting)";
+    out property <string> restore-drop-active: thai ? "ปล่อยไฟล์ .zip หรือโฟลเดอร์ปลายทาง" : "Drop .zip archive or target folder";
+    out property <string> restore-drop-title: thai ? "ลากไฟล์ .zip หรือโฟลเดอร์ปลายทางมาวาง" : "Drop a .zip archive or target folder";
+    out property <string> restore-drop-sub: thai ? "เปิดไฟล์ .zip เพื่อตรวจสอบความต่าง แล้วเลือกโฟลเดอร์ปลายทางสำหรับคืนค่า" : "Open a .zip archive to inspect key diffs, then choose your restore destination.";
+
+    out property <string> mode-all: thai ? "ทั้งหมด" : "All";
+    out property <string> mode-new: thai ? "ใหม่" : "New";
+    out property <string> mode-exists: thai ? "ซ้ำ" : "Exists";
+    out property <string> mode-none: thai ? "ไม่เลือก" : "None";
+    out property <string> badge-exists: thai ? "ซ้ำ" : "Exists";
+    out property <string> badge-new: thai ? "ใหม่" : "New";
+    out property <string> restore-key-hints: thai ? "↑↓ เลื่อน  /  Space เลือก  /  PgUp/PgDn ข้ามหน้า" : "↑↓ Navigate  /  Space Toggle  /  PgUp/PgDn Jump";
+
+    out property <string> value-diff-masked: thai ? "เปรียบเทียบค่า (ซ่อนความลับ)" : "Value diff (secrets masked)";
+    out property <string> value-diff-visible: thai ? "เปรียบเทียบค่า (แสดงค่าจริง)" : "Value diff (visible)";
+    out property <string> diffs-only: thai ? "เฉพาะที่ต่าง" : "Diffs Only";
+    out property <string> showing-changes: thai ? "เฉพาะจุดต่าง" : "changes only";
+    out property <string> all-keys: thai ? "ทุก key" : "all keys";
+    out property <string> select-diff-empty: thai ? "เลือกไฟล์ .env เพื่อดูความต่าง" : "Select an entry to inspect differences";
+    out property <string> no-diff-changes: thai ? "ค่าทั้งหมดตรงกับไฟล์บนเครื่องแล้ว" : "All values match the target file on disk";
+    out property <string> no-diff-vars: thai ? "ไม่มีตัวแปรในไฟล์ .env นี้" : "No variables defined in this file";
+    out property <string> diff-same: thai ? "ตรงกัน" : "same";
+    out property <string> diff-now: thai ? "- เดิม" : "- now";
+    out property <string> diff-zip: thai ? "+ ซิป" : "+ zip";
+    out property <string> diff-empty-token: thai ? "∅ ว่าง" : "∅ empty";
+    out property <string> diff-trimmed-token: thai ? "ตัดออก" : "removed";
+    out property <string> overwrite-existing: thai ? "เขียนทับไฟล์ .env ที่มีอยู่แล้ว" : "Overwrite existing .env files";
+
+    out property <string> tools-title: thai ? "ตั้งค่าและเครื่องมือ" : "Tools & Preferences";
+    out property <string> appearance: thai ? "ธีมหน้าจอ" : "Appearance";
+    out property <string> theme-system: thai ? "ระบบ" : "System";
+    out property <string> theme-light: thai ? "สว่าง" : "Light";
+    out property <string> theme-dark: thai ? "มืด" : "Dark";
+    out property <string> language-label: thai ? "ภาษา" : "Language";
+    out property <string> notifications-label: thai ? "การแจ้งเตือน OS" : "OS Notifications";
+    out property <string> rescan-now: thai ? "ซิงค์ข้อมูลใหม่" : "Rescan Now";
+    out property <string> on-lbl: thai ? "เปิด" : "On";
+    out property <string> off-lbl: thai ? "ปิด" : "Off";
+    out property <string> about-footer: thai ? "Envori 1.0.0  (--software ready)" : "Envori 1.0.0 (--software ready)";
+    out property <string> dismiss: thai ? "ปิด" : "Dismiss";
+}
+
 export component VecIcon inherits Path {
     in property <color> icon-color: Theme.text-muted;
     in property <length> stroke-w: 1.8px;
@@ -616,7 +712,7 @@ export component SegmentedTabs inherits Rectangle {
                     }
                 }
                 Text {
-                    text: "Pack";
+                    text: I18n.tab-pack;
                     color: root.active-index == 0 ? Theme.text : Theme.text-muted;
                     font-size: 12px;
                     font-weight: 600;
@@ -642,7 +738,7 @@ export component SegmentedTabs inherits Rectangle {
                     }
                 }
                 Text {
-                    text: "Restore";
+                    text: I18n.tab-restore;
                     color: root.active-index == 1 ? Theme.text : Theme.text-muted;
                     font-size: 12px;
                     font-weight: 600;

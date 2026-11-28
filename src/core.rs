@@ -665,6 +665,10 @@ fn mask_single_diff_value(raw: &str, masked: bool) -> String {
 }
 
 pub fn format_diff_entry(d: &DiffLine, masked: bool) -> FormattedDiffRow {
+    format_diff_entry_i18n(d, masked, false)
+}
+
+pub fn format_diff_entry_i18n(d: &DiffLine, masked: bool, thai: bool) -> FormattedDiffRow {
     let old_raw = d.old_value.as_deref().unwrap_or("");
     let new_raw = d.new_value.as_deref().unwrap_or("");
     let old_len = old_raw.chars().count();
@@ -674,16 +678,29 @@ pub fn format_diff_entry(d: &DiffLine, masked: bool) -> FormattedDiffRow {
         DiffKind::Changed => {
             let span = split_value_diff(old_raw, new_raw);
             let mut hint = if span.common_prefix.is_empty() && span.common_suffix.is_empty() {
-                format!("{} -> {} chars", old_len, new_len)
+                if thai {
+                    format!("{} -> {} ตัว", old_len, new_len)
+                } else {
+                    format!("{} -> {} chars", old_len, new_len)
+                }
+            } else if thai {
+                format!(
+                    "ตำแหน่ง {}, {} -> {} ตัว",
+                    span.diff_char_pos, old_len, new_len
+                )
             } else {
                 format!(
-                    "diff @ char #{} • {} -> {} chars",
+                    "col {}, {} -> {} chars",
                     span.diff_char_pos, old_len, new_len
                 )
             };
 
             if masked && d.is_secret {
-                hint.push_str(" (masked)");
+                hint.push_str(if thai {
+                    " (ซ่อนค่า)"
+                } else {
+                    " (masked)"
+                });
                 FormattedDiffRow {
                     key: d.key.clone(),
                     kind: d.kind.clone(),
@@ -721,7 +738,11 @@ pub fn format_diff_entry(d: &DiffLine, masked: bool) -> FormattedDiffRow {
             new_prefix: String::new(),
             new_diff: mask_single_diff_value(new_raw, masked && d.is_secret),
             new_suffix: String::new(),
-            change_hint: format!("new key • {} chars", new_len),
+            change_hint: if thai {
+                format!("key ใหม่, {} ตัว", new_len)
+            } else {
+                format!("new, {} chars", new_len)
+            },
         },
         DiffKind::Removed => FormattedDiffRow {
             key: d.key.clone(),
@@ -733,7 +754,11 @@ pub fn format_diff_entry(d: &DiffLine, masked: bool) -> FormattedDiffRow {
             new_prefix: String::new(),
             new_diff: String::new(),
             new_suffix: String::new(),
-            change_hint: format!("only on disk • {} chars", old_len),
+            change_hint: if thai {
+                format!("เฉพาะบนเครื่อง, {} ตัว", old_len)
+            } else {
+                format!("disk only, {} chars", old_len)
+            },
         },
         DiffKind::Unchanged => {
             let val = if new_raw.is_empty() {

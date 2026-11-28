@@ -3,7 +3,9 @@ use envori::core::{
     inspect_zip_for_restore, pack_env_files, parse_peek_lines, scan_env_files, DiffKind,
 };
 use envori::platform::{clean_display_path, clean_parent_dir};
-use envori::{AppWindow, DiffItem, FilterChipItem, PackItem, PeekLineItem, RestoreItem, Theme};
+use envori::{
+    AppWindow, DiffItem, FilterChipItem, I18n, PackItem, PeekLineItem, RestoreItem, Theme,
+};
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 use std::fs;
 use std::path::Path;
@@ -99,7 +101,7 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
     ui.set_last_zip_dir(clean_parent_dir(&sample_zip).into());
     ui.set_last_zip_summary(
         format!(
-            "{}.zip  •  {} file(s)  •  {}",
+            "{}.zip ({} files, {})",
             zip_name,
             count,
             format_bytes(total_size)
@@ -111,7 +113,7 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
             .join("\n")
             .into(),
     );
-    ui.set_status_message(format!("Loaded {} .env file(s)", count).into());
+    ui.set_status_message(format!("Loaded {} .env files", count).into());
     (count, selected_paths)
 }
 
@@ -153,9 +155,7 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path, masked:
     ui.set_restore_new_count(new_count as i32);
     ui.set_restore_conflict_count(conflict_count as i32);
     ui.set_restore_selected_count(rcount as i32);
-    ui.set_restore_summary_text(
-        format!("{} New  •  {} Conflict", new_count, conflict_count).into(),
-    );
+    ui.set_restore_summary_text(format!("{} new, {} existing", new_count, conflict_count).into());
     ui.set_selected_restore_index(0);
     ui.set_diff_mask_secrets(masked);
     if let Some(first) = rentries.first() {
@@ -179,15 +179,15 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path, masked:
         }
         let mut parts = Vec::new();
         if ch > 0 {
-            parts.push(format!("~{} changed", ch));
+            parts.push(format!("{} changed", ch));
         }
         if ad > 0 {
-            parts.push(format!("+{} added", ad));
+            parts.push(format!("{} added", ad));
         }
         if rm > 0 {
-            parts.push(format!("-{} removed", rm));
+            parts.push(format!("{} removed", rm));
         }
-        ui.set_diff_summary_text(parts.join("  ").into());
+        ui.set_diff_summary_text(parts.join(", ").into());
 
         let diffs: Vec<DiffItem> = first
             .diff_lines
@@ -313,17 +313,31 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_search_query("".into());
 
         load_restore_view(&ui, &pop_zip, &pop_target, true);
-        ui.set_status_message("Selected all 2 file(s) for restore".into());
+        ui.set_status_message("Selected all 2 files for restore".into());
         ui.set_active_screen(3);
         save_snapshot(&ui, &out_dir, "06_restore_populated_dark");
 
         load_restore_view(&ui, &pop_zip, &pop_target, false);
         save_snapshot(&ui, &out_dir, "11_restore_diff_visible_dark");
 
+        // Showcase floating Tools & Preferences Popover over Pack workspace
+        let (_ec, _) = load_pack_view(&ui, &example_dir, "example-project-envs");
         ui.set_status_message("".into());
-        ui.set_active_screen(4);
-        save_snapshot(&ui, &out_dir, "07_settings_dark");
+        ui.set_active_screen(1);
+        ui.set_open_tools_popover(true);
+        save_snapshot(&ui, &out_dir, "07_tools_popover_dark");
 
+        // Showcase Thai Localization with Tools Popover open
+        I18n::get(&ui).set_thai(true);
+        ui.set_env_dropdown_label("ประเภท: ทั้งหมด (16)".into());
+        ui.set_repo_dropdown_label("โฟลเดอร์: ทั้งหมด (3)".into());
+        ui.set_pack_summary_text("เลือก 16 จาก 16 ไฟล์".into());
+        ui.set_status_message("โหลดไฟล์ .env แล้ว 16 ไฟล์".into());
+        save_snapshot(&ui, &out_dir, "12_pack_thai_dark");
+
+        I18n::get(&ui).set_thai(false);
+        ui.set_open_tools_popover(false);
+        let (_pc, _) = load_pack_view(&ui, &pop_src, "monorepo-envs");
         Theme::get(&ui).set_dark_mode(false);
         ui.set_theme_mode(1);
         ui.set_active_screen(1);

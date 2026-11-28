@@ -5,9 +5,9 @@ import "./fonts/NotoSansThai-Regular.ttf";
 import "./fonts/JetBrainsMono-Regular.ttf";
 import "./fonts/JetBrainsMono-SemiBold.ttf";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, VecIcon, EnvButton, EnvDropdownTrigger, IconOnlyButton, EnvCheck, EnvSwitch, EnvInput, EnvNavScrollView, SegmentedTabs } from "components.slint";
+import { Theme, I18n, VecIcon, EnvButton, EnvDropdownTrigger, IconOnlyButton, EnvCheck, EnvSwitch, EnvInput, EnvNavScrollView, SegmentedTabs } from "components.slint";
 
-export { Theme }
+export { Theme, I18n }
 
 export struct PackItem {
     relative-path: string,
@@ -66,12 +66,13 @@ export component AppWindow inherits Window {
     min-height: 580px;
     background: Theme.bg;
 
-    // 0 = Home, 1 = Pack, 2 = Success, 3 = Restore, 4 = Settings
+    // 0 = Home, 1 = Pack, 2 = Success, 3 = Restore
     in-out property <int> active-screen: 0;
     in-out property <int> theme-mode: 0; // 0 = System, 1 = Light, 2 = Dark
     in-out property <bool> os-notifications-enabled: true;
     in-out property <bool> is-dragging-over: false;
     in-out property <bool> live-sync-active: true;
+    in-out property <bool> open-tools-popover: false;
 
     // Pack state
     in-out property <string> source-dir-text: "";
@@ -156,6 +157,8 @@ export component AppWindow inherits Window {
     callback select-conflicts-restore();
     callback run-restore();
     callback set-theme-mode(int);
+    callback set-language(bool);
+    callback manual-rescan();
 
     // Icon SVG paths (Lucide 24x24)
     property <string> ic-upload: "M 4 14.9 A 7 7 0 1 1 15.71 8 H 17.5 A 4.5 4.5 0 0 1 20 16.24 M 12 12 V 21 M 16 16 L 12 12 L 8 16";
@@ -228,16 +231,29 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Right: Settings Gear
+                // Right: Quick Language Switch & Tools Menu
                 HorizontalLayout {
                     width: 140px;
                     alignment: end;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        EnvButton {
+                            label: I18n.thai ? "TH" : "EN";
+                            compact: true;
+                            active: true;
+                            clicked => { root.set-language(!I18n.thai); }
+                        }
+                    }
                     VerticalLayout {
                         alignment: center;
                         IconOnlyButton {
                             icon-commands: root.ic-gear;
-                            active: root.active-screen == 4;
-                            clicked => { root.active-screen = 4; }
+                            active: root.open-tools-popover;
+                            clicked => {
+                                root.open-pack-dropdown = 0;
+                                root.open-tools-popover = !root.open-tools-popover;
+                            }
                         }
                     }
                 }
@@ -304,14 +320,14 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             spacing: 6px;
                             Text {
-                                text: root.is-dragging-over ? "Drop to load immediately" : "Drag & drop your project folder or .zip here";
+                                text: root.is-dragging-over ? I18n.home-drop-active : I18n.home-title;
                                 color: Theme.text;
                                 font-size: 18px;
                                 font-weight: 700;
                                 horizontal-alignment: center;
                             }
                             Text {
-                                text: "Drop a folder to pack .env files  •  Drop a .zip to restore paths automatically";
+                                text: I18n.home-subtitle;
                                 color: Theme.text-dim;
                                 font-size: 12px;
                                 horizontal-alignment: center;
@@ -323,13 +339,13 @@ export component AppWindow inherits Window {
                             spacing: 12px;
                             alignment: center;
                             EnvButton {
-                                label: "Choose Folder...";
+                                label: I18n.choose-folder;
                                 icon-commands: root.ic-folder;
                                 primary: true;
                                 clicked => { root.choose-folder(); }
                             }
                             EnvButton {
-                                label: "Open .zip...";
+                                label: I18n.open-zip;
                                 icon-commands: root.ic-zip;
                                 active: true;
                                 clicked => { root.open-zip(); }
@@ -397,7 +413,7 @@ export component AppWindow inherits Window {
                                             Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.success; }
                                         }
                                         Text {
-                                            text: "Live";
+                                            text: I18n.live-badge;
                                             color: Theme.success;
                                             font-size: 10px;
                                             font-weight: 700;
@@ -409,7 +425,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 alignment: center;
                                 EnvButton {
-                                    label: "Copy Path";
+                                    label: I18n.copy-path;
                                     icon-commands: root.ic-copy;
                                     compact: true;
                                     clicked => { root.copy-text-path(root.source-dir-text); }
@@ -418,7 +434,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 alignment: center;
                                 EnvButton {
-                                    label: "Explorer";
+                                    label: I18n.explorer;
                                     icon-commands: root.ic-external;
                                     compact: true;
                                     clicked => { root.show-in-explorer(root.source-dir-text); }
@@ -427,7 +443,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 alignment: center;
                                 EnvButton {
-                                    label: "Switch...";
+                                    label: I18n.switch-folder;
                                     active: true;
                                     compact: true;
                                     clicked => { root.choose-folder(); }
@@ -442,7 +458,7 @@ export component AppWindow inherits Window {
                         pack-search-input := EnvInput {
                             horizontal-stretch: 1;
                             icon-commands: root.ic-search;
-                            placeholder: "Search path, repo, or ENV key (safe)...";
+                            placeholder: I18n.search-placeholder;
                             text <=> root.search-query;
                             monospace: true;
                             enable-list-nav: true;
@@ -450,7 +466,7 @@ export component AppWindow inherits Window {
                             nav-up => { pack-list.step-selection(-1); }
                             nav-down => { pack-list.step-selection(1); }
                             nav-submit => { pack-list.focus-list(); }
-                            nav-escape => { root.open-pack-dropdown = 0; pack-list.focus-list(); }
+                            nav-escape => { root.open-pack-dropdown = 0; root.open-tools-popover = false; pack-list.focus-list(); }
                         }
                         env-dd-btn := EnvDropdownTrigger {
                             label: root.env-dropdown-label;
@@ -458,6 +474,7 @@ export component AppWindow inherits Window {
                             active: root.active-env-filter != "all";
                             open: root.open-pack-dropdown == 1;
                             clicked => {
+                                root.open-tools-popover = false;
                                 root.open-pack-dropdown = root.open-pack-dropdown == 1 ? 0 : 1;
                             }
                         }
@@ -467,6 +484,7 @@ export component AppWindow inherits Window {
                             active: root.active-repo-filter != "all";
                             open: root.open-pack-dropdown == 2;
                             clicked => {
+                                root.open-tools-popover = false;
                                 root.open-pack-dropdown = root.open-pack-dropdown == 2 ? 0 : 2;
                             }
                         }
@@ -484,7 +502,7 @@ export component AppWindow inherits Window {
                                     alignment: center;
                                     EnvCheck {
                                         checked: root.hide-example;
-                                        label: "Hide .example";
+                                        label: I18n.hide-example;
                                         toggled => {
                                             root.hide-example = !root.hide-example;
                                             root.filter-changed();
@@ -496,7 +514,7 @@ export component AppWindow inherits Window {
                         if (root.search-query != "" || root.hide-example || root.active-env-filter != "all" || root.active-repo-filter != "all") : VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: "Reset";
+                                label: I18n.reset;
                                 active: true;
                                 compact: true;
                                 clicked => { root.open-pack-dropdown = 0; root.reset-pack-filters(); }
@@ -537,7 +555,7 @@ export component AppWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "Select All";
+                                                label: I18n.select-all;
                                                 compact: true;
                                                 selected: root.pack-items.length > 0 && root.pack-selected-count == root.pack-items.length;
                                                 clicked => { root.select-all-pack(true); }
@@ -546,7 +564,7 @@ export component AppWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "Clear";
+                                                label: I18n.clear;
                                                 compact: true;
                                                 selected: root.pack-items.length > 0 && root.pack-selected-count == 0;
                                                 clicked => { root.select-all-pack(false); }
@@ -564,11 +582,11 @@ export component AppWindow inherits Window {
                                 select-row(r) => { root.select-pack-row(r); }
                                 toggle-row(r) => { root.toggle-pack-item(r); }
                                 search-shortcut => { pack-search-input.focus-input(); }
-                                escape-pressed => { root.open-pack-dropdown = 0; }
+                                escape-pressed => { root.open-pack-dropdown = 0; root.open-tools-popover = false; }
                                 init => { self.focus-list(); }
 
                                 if root.pack-items.length == 0 : Text {
-                                    text: "No .env files match the current filter.";
+                                    text: I18n.no-matching-files;
                                     color: Theme.text-dim;
                                     font-size: 12px;
                                     horizontal-alignment: center;
@@ -685,7 +703,7 @@ export component AppWindow inherits Window {
                                     padding-right: 12px;
                                     alignment: space-between;
                                     Text {
-                                        text: "↑↓ Move  •  Space Toggle  •  Ctrl+F Search";
+                                        text: I18n.pack-key-hints;
                                         color: Theme.text-dim;
                                         font-family: "JetBrains Mono";
                                         font-size: 10px;
@@ -715,7 +733,7 @@ export component AppWindow inherits Window {
                                     min-width: 0px;
                                     preferred-width: 0px;
                                     spacing: 2px;
-                                    Text { text: "Quick Peek"; color: Theme.text-dim; font-size: 11px; }
+                                    Text { text: I18n.quick-peek; color: Theme.text-dim; font-size: 11px; }
                                     Text {
                                         text: root.peek-filename;
                                         color: Theme.text;
@@ -730,7 +748,7 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     alignment: center;
                                     EnvButton {
-                                        label: root.mask-secrets ? "Masked" : "Visible";
+                                        label: root.mask-secrets ? I18n.masked : I18n.visible;
                                         icon-commands: root.mask-secrets ? root.ic-eye-off : root.ic-eye;
                                         selected: !root.mask-secrets;
                                         active: root.mask-secrets;
@@ -764,7 +782,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         EnvButton {
-                                            label: "Copy Path";
+                                            label: I18n.copy-path;
                                             compact: true;
                                             clicked => { root.copy-text-path(root.peek-full-path); }
                                         }
@@ -772,7 +790,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         EnvButton {
-                                            label: "Copy Dir";
+                                            label: I18n.copy-dir;
                                             compact: true;
                                             clicked => { root.copy-text-path(root.peek-dir-path); }
                                         }
@@ -780,7 +798,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         EnvButton {
-                                            label: "Explorer";
+                                            label: I18n.explorer;
                                             icon-commands: root.ic-external;
                                             compact: true;
                                             clicked => { root.show-in-explorer(root.peek-full-path); }
@@ -802,7 +820,7 @@ export component AppWindow inherits Window {
                                         spacing: 4px;
                                         alignment: start;
                                         if root.peek-lines.length == 0 : Text {
-                                            text: root.peek-filename == "" ? "Select a .env file to preview variables" : "Empty file (0 B) — no variables defined";
+                                            text: root.peek-filename == "" ? I18n.empty-preview : I18n.empty-file;
                                             color: Theme.text-dim;
                                             font-family: "JetBrains Mono";
                                             font-size: 12px;
@@ -850,7 +868,7 @@ export component AppWindow inherits Window {
                             }
 
                             Text {
-                                text: "Includes README_ENV_PATHS.txt & env_manifest.json inside .zip";
+                                text: I18n.archive-note;
                                 color: Theme.text-dim;
                                 font-size: 11px;
                             }
@@ -865,7 +883,7 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         spacing: 8px;
                         Text {
-                            text: "Output:";
+                            text: I18n.output-label;
                             color: Theme.text-muted;
                             font-size: 12px;
                             font-weight: 500;
@@ -879,7 +897,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     EnvButton {
-                        label: "Pack " + root.pack-selected-count + " .env Files";
+                        label: I18n.thai ? ("แพ็ก " + root.pack-selected-count + " ไฟล์") : ("Pack " + root.pack-selected-count + " Files");
                         icon-commands: root.ic-download;
                         primary: true;
                         clicked => { root.run-pack(); }
@@ -914,7 +932,7 @@ export component AppWindow inherits Window {
                                 padding-left: 12px;
                                 padding-right: 12px;
                                 Text {
-                                    text: "Filter by Environment Variant";
+                                    text: I18n.filter-variant-title;
                                     color: Theme.text-dim;
                                     font-size: 11px;
                                     font-weight: 600;
@@ -998,7 +1016,7 @@ export component AppWindow inherits Window {
                                 padding-left: 12px;
                                 padding-right: 12px;
                                 Text {
-                                    text: "Filter by Repository / Folder";
+                                    text: I18n.filter-repo-title;
                                     color: Theme.text-dim;
                                     font-size: 11px;
                                     font-weight: 600;
@@ -1012,7 +1030,7 @@ export component AppWindow inherits Window {
                             padding-bottom: 6px;
                             EnvInput {
                                 icon-commands: root.ic-search;
-                                placeholder: "Find repository...";
+                                placeholder: I18n.find-repo-placeholder;
                                 text <=> root.repo-dropdown-search;
                                 monospace: true;
                                 edited => { root.repo-dropdown-search-changed(); }
@@ -1026,7 +1044,7 @@ export component AppWindow inherits Window {
                                 spacing: 2px;
                                 alignment: start;
                                 if root.pack-repo-dropdown-items.length == 0 : Text {
-                                    text: "No matching repository";
+                                    text: I18n.no-matching-repo;
                                     color: Theme.text-dim;
                                     font-size: 12px;
                                     horizontal-alignment: center;
@@ -1123,14 +1141,14 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         spacing: 2px;
-                                        Text { text: "Ready to Share"; color: Theme.text; font-size: 16px; font-weight: 700; }
+                                        Text { text: I18n.package-created; color: Theme.text; font-size: 16px; font-weight: 700; }
                                         Text { text: root.last-zip-summary; color: Theme.text-muted; font-family: "JetBrains Mono"; font-size: 12px; }
                                     }
                                 }
                                 VerticalLayout {
                                     alignment: center;
                                     EnvButton {
-                                        label: "← Back";
+                                        label: "← " + I18n.back;
                                         active: true;
                                         compact: true;
                                         clicked => { root.active-screen = 1; }
@@ -1180,7 +1198,7 @@ export component AppWindow inherits Window {
                                             padding-right: 8px;
                                             alignment: space-between;
                                             Text {
-                                                text: "Included Map (README_ENV_PATHS.txt)";
+                                                text: I18n.tree-title;
                                                 color: Theme.text-muted;
                                                 font-size: 11px;
                                                 font-weight: 600;
@@ -1189,7 +1207,7 @@ export component AppWindow inherits Window {
                                             VerticalLayout {
                                                 alignment: center;
                                                 EnvButton {
-                                                    label: "Copy Tree";
+                                                    label: I18n.copy-tree;
                                                     icon-commands: root.ic-copy;
                                                     active: true;
                                                     compact: true;
@@ -1217,30 +1235,30 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 spacing: 8px;
                                 EnvButton {
-                                    label: "Copy .zip File";
+                                    label: I18n.copy-zip-file;
                                     icon-commands: root.ic-copy;
                                     primary: true;
                                     clicked => { root.copy-zip-file(); }
                                 }
                                 EnvButton {
-                                    label: "Copy Path";
+                                    label: I18n.copy-path;
                                     icon-commands: root.ic-copy;
                                     active: true;
                                     clicked => { root.copy-text-path(root.last-zip-path); }
                                 }
                                 EnvButton {
-                                    label: "Copy Dir";
+                                    label: I18n.copy-dir;
                                     active: true;
                                     clicked => { root.copy-text-path(root.last-zip-dir); }
                                 }
                                 EnvButton {
-                                    label: "Open Folder";
+                                    label: I18n.open-folder;
                                     icon-commands: root.ic-folder;
                                     active: true;
                                     clicked => { root.open-output-folder(); }
                                 }
                                 EnvButton {
-                                    label: "Done";
+                                    label: I18n.done;
                                     clicked => { root.active-screen = 0; }
                                 }
                             }
@@ -1277,7 +1295,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Text {
-                            text: "Source .zip:";
+                            text: I18n.source-zip-label;
                             color: Theme.text-dim;
                             font-size: 11px;
                             font-weight: 600;
@@ -1285,7 +1303,7 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 0;
                         }
                         Text {
-                            text: root.restore-zip-full-path != "" ? root.restore-zip-full-path : "Drop .zip archive anywhere here or browse...";
+                            text: root.restore-zip-full-path != "" ? root.restore-zip-full-path : I18n.source-zip-ph;
                             color: root.restore-zip-full-path != "" ? Theme.text : Theme.text-dim;
                             font-family: "JetBrains Mono";
                             font-size: 12px;
@@ -1309,7 +1327,7 @@ export component AppWindow inherits Window {
                                     padding-left: 8px;
                                     padding-right: 8px;
                                     Text {
-                                        text: "Missing (waiting)";
+                                        text: I18n.zip-missing-wait;
                                         color: Theme.warning;
                                         font-size: 10px;
                                         font-weight: 700;
@@ -1321,7 +1339,7 @@ export component AppWindow inherits Window {
                         if root.restore-zip-full-path != "" : VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: "Copy Path";
+                                label: I18n.copy-path;
                                 icon-commands: root.ic-copy;
                                 compact: true;
                                 clicked => { root.copy-text-path(root.restore-zip-full-path); }
@@ -1330,7 +1348,7 @@ export component AppWindow inherits Window {
                         if root.restore-zip-full-path != "" : VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: "Explorer";
+                                label: I18n.explorer;
                                 icon-commands: root.ic-external;
                                 compact: true;
                                 clicked => { root.show-in-explorer(root.restore-zip-full-path); }
@@ -1339,7 +1357,7 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: root.restore-zip-text != "" ? "Change .zip..." : "Open .zip...";
+                                label: root.restore-zip-text != "" ? I18n.change-zip : I18n.open-zip;
                                 active: true;
                                 compact: true;
                                 clicked => { root.open-zip(); }
@@ -1371,7 +1389,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         Text {
-                            text: "Target Dir:";
+                            text: I18n.target-dir-label;
                             color: Theme.text-dim;
                             font-size: 11px;
                             font-weight: 600;
@@ -1379,7 +1397,7 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 0;
                         }
                         Text {
-                            text: root.restore-target-text != "" ? root.restore-target-text : "Drop destination folder anywhere here or choose...";
+                            text: root.restore-target-text != "" ? root.restore-target-text : I18n.target-dir-ph;
                             color: root.restore-target-text != "" ? Theme.text : Theme.text-dim;
                             font-family: "JetBrains Mono";
                             font-size: 12px;
@@ -1408,7 +1426,7 @@ export component AppWindow inherits Window {
                                         Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.success; }
                                     }
                                     Text {
-                                        text: "Live";
+                                        text: I18n.live-badge;
                                         color: Theme.success;
                                         font-size: 10px;
                                         font-weight: 700;
@@ -1420,7 +1438,7 @@ export component AppWindow inherits Window {
                         if root.restore-target-text != "" : VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: "Copy Path";
+                                label: I18n.copy-path;
                                 icon-commands: root.ic-copy;
                                 compact: true;
                                 clicked => { root.copy-text-path(root.restore-target-text); }
@@ -1429,7 +1447,7 @@ export component AppWindow inherits Window {
                         if root.restore-target-text != "" : VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: "Explorer";
+                                label: I18n.explorer;
                                 icon-commands: root.ic-external;
                                 compact: true;
                                 clicked => { root.show-in-explorer(root.restore-target-text); }
@@ -1438,7 +1456,7 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: "Choose Target...";
+                                label: I18n.choose-target;
                                 active: true;
                                 compact: true;
                                 clicked => { root.change-restore-target(); }
@@ -1492,14 +1510,14 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     spacing: 6px;
                                     Text {
-                                        text: root.is-dragging-over ? "Drop .zip archive or target folder now" : "Drop a .zip archive or target folder anywhere here";
+                                        text: root.is-dragging-over ? I18n.restore-drop-active : I18n.restore-drop-title;
                                         color: Theme.text;
                                         font-size: 16px;
                                         font-weight: 700;
                                         horizontal-alignment: center;
                                     }
                                     Text {
-                                        text: "Drop a .zip file to inspect keys  •  Drop a folder to set your restore destination";
+                                        text: I18n.restore-drop-sub;
                                         color: Theme.text-dim;
                                         font-size: 12px;
                                         horizontal-alignment: center;
@@ -1510,13 +1528,13 @@ export component AppWindow inherits Window {
                                     spacing: 12px;
                                     alignment: center;
                                     EnvButton {
-                                        label: "Open .zip...";
+                                        label: I18n.open-zip;
                                         icon-commands: root.ic-zip;
                                         primary: true;
                                         clicked => { root.open-zip(); }
                                     }
                                     EnvButton {
-                                        label: "Choose Target Folder...";
+                                        label: I18n.choose-target-folder;
                                         icon-commands: root.ic-folder;
                                         active: true;
                                         clicked => { root.change-restore-target(); }
@@ -1561,7 +1579,7 @@ export component AppWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "All (" + root.restore-items.length + ")";
+                                                label: I18n.mode-all + " (" + root.restore-items.length + ")";
                                                 compact: true;
                                                 selected: root.restore-select-mode == 1;
                                                 clicked => { root.select-all-restore(true); }
@@ -1570,7 +1588,7 @@ export component AppWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "New (" + root.restore-new-count + ")";
+                                                label: I18n.mode-new + " (" + root.restore-new-count + ")";
                                                 compact: true;
                                                 selected: root.restore-select-mode == 2;
                                                 clicked => { root.select-new-only-restore(); }
@@ -1579,7 +1597,7 @@ export component AppWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "Exists (" + root.restore-conflict-count + ")";
+                                                label: I18n.mode-exists + " (" + root.restore-conflict-count + ")";
                                                 compact: true;
                                                 selected: root.restore-select-mode == 3;
                                                 clicked => { root.select-conflicts-restore(); }
@@ -1588,7 +1606,7 @@ export component AppWindow inherits Window {
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "None";
+                                                label: I18n.mode-none;
                                                 compact: true;
                                                 selected: root.restore-select-mode == 4;
                                                 clicked => { root.select-all-restore(false); }
@@ -1605,6 +1623,7 @@ export component AppWindow inherits Window {
                                 selected-index <=> root.selected-restore-index;
                                 select-row(r) => { root.select-restore-row(r); }
                                 toggle-row(r) => { root.toggle-restore-item(r); }
+                                escape-pressed => { root.open-tools-popover = false; }
                                 init => { self.focus-list(); }
 
                                 for item[idx] in root.restore-items : Rectangle {
@@ -1676,7 +1695,7 @@ export component AppWindow inherits Window {
                                                 border-width: 1px;
                                                 border-color: item.exists ? Theme.warning : Theme.success;
                                                 Text {
-                                                    text: item.exists ? "Exists" : "New";
+                                                    text: item.exists ? I18n.badge-exists : I18n.badge-new;
                                                     color: item.exists ? Theme.warning : Theme.success;
                                                     font-size: 11px;
                                                     font-weight: 600;
@@ -1698,7 +1717,7 @@ export component AppWindow inherits Window {
                                     padding-left: 12px;
                                     padding-right: 12px;
                                     Text {
-                                        text: "↑↓ Move  •  Space Toggle  •  PgUp/PgDn Jump";
+                                        text: I18n.restore-key-hints;
                                         color: Theme.text-dim;
                                         font-family: "JetBrains Mono";
                                         font-size: 10px;
@@ -1728,7 +1747,7 @@ export component AppWindow inherits Window {
                                     preferred-width: 0px;
                                     spacing: 2px;
                                     Text {
-                                        text: root.diff-mask-secrets ? "Value Diff (Secrets Masked)" : "Value Diff (Visible)";
+                                        text: root.diff-mask-secrets ? I18n.value-diff-masked : I18n.value-diff-visible;
                                         color: Theme.text-dim;
                                         font-size: 11px;
                                         min-width: 0px;
@@ -1749,7 +1768,7 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     alignment: center;
                                     EnvButton {
-                                        label: "Diffs Only";
+                                        label: I18n.diffs-only;
                                         compact: true;
                                         selected: root.diff-only-changes;
                                         active: !root.diff-only-changes;
@@ -1759,7 +1778,7 @@ export component AppWindow inherits Window {
                                 VerticalLayout {
                                     alignment: center;
                                     EnvButton {
-                                        label: root.diff-mask-secrets ? "Masked" : "Visible";
+                                        label: root.diff-mask-secrets ? I18n.masked : I18n.visible;
                                         icon-commands: root.diff-mask-secrets ? root.ic-eye-off : root.ic-eye;
                                         selected: !root.diff-mask-secrets;
                                         active: root.diff-mask-secrets;
@@ -1793,7 +1812,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         EnvButton {
-                                            label: "Copy Path";
+                                            label: I18n.copy-path;
                                             compact: true;
                                             clicked => { root.copy-text-path(root.diff-full-path); }
                                         }
@@ -1801,7 +1820,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         EnvButton {
-                                            label: "Copy Dir";
+                                            label: I18n.copy-dir;
                                             compact: true;
                                             clicked => { root.copy-text-path(root.diff-dir-path); }
                                         }
@@ -1809,7 +1828,7 @@ export component AppWindow inherits Window {
                                     VerticalLayout {
                                         alignment: center;
                                         EnvButton {
-                                            label: "Explorer";
+                                            label: I18n.explorer;
                                             icon-commands: root.ic-external;
                                             compact: true;
                                             clicked => { root.show-in-explorer(root.diff-full-path); }
@@ -1834,7 +1853,7 @@ export component AppWindow inherits Window {
                                     overflow: elide;
                                 }
                                 Text {
-                                    text: root.diff-only-changes ? "showing changes" : "all keys";
+                                    text: root.diff-only-changes ? I18n.showing-changes : I18n.all-keys;
                                     color: Theme.text-dim;
                                     font-size: 10px;
                                     vertical-alignment: center;
@@ -1855,9 +1874,9 @@ export component AppWindow inherits Window {
                                         spacing: 6px;
                                         alignment: start;
                                         if root.diff-items.length == 0 : Text {
-                                            text: root.diff-filename == "" ? "Select a .env entry to inspect differences"
-                                                : (root.diff-only-changes ? "All values match the target file on disk (no diffs)"
-                                                : "No variables defined in this .env file");
+                                            text: root.diff-filename == "" ? I18n.select-diff-empty
+                                                : (root.diff-only-changes ? I18n.no-diff-changes
+                                                : I18n.no-diff-vars);
                                             color: Theme.text-dim;
                                             font-family: "JetBrains Mono";
                                             font-size: 12px;
@@ -1910,7 +1929,7 @@ export component AppWindow inherits Window {
                                                         overflow: elide;
                                                     }
                                                     Text {
-                                                        text: "same";
+                                                        text: I18n.diff-same;
                                                         color: Theme.text-dim;
                                                         font-family: "JetBrains Mono";
                                                         font-size: 10px;
@@ -1954,8 +1973,8 @@ export component AppWindow inherits Window {
                                                         spacing: 6px;
                                                         alignment: start;
                                                         Text {
-                                                            width: 40px;
-                                                            text: "- now";
+                                                            width: 44px;
+                                                            text: I18n.diff-now;
                                                             color: Theme.danger;
                                                             font-family: "JetBrains Mono";
                                                             font-size: 10px;
@@ -2002,7 +2021,7 @@ export component AppWindow inherits Window {
                                                                         padding-left: 4px;
                                                                         padding-right: 4px;
                                                                         Text {
-                                                                            text: "∅ (empty)";
+                                                                            text: I18n.diff-empty-token;
                                                                             color: Theme.danger;
                                                                             font-family: "JetBrains Mono";
                                                                             font-size: 10px;
@@ -2035,8 +2054,8 @@ export component AppWindow inherits Window {
                                                         spacing: 6px;
                                                         alignment: start;
                                                         Text {
-                                                            width: 40px;
-                                                            text: "+ zip";
+                                                            width: 44px;
+                                                            text: I18n.diff-zip;
                                                             color: Theme.success;
                                                             font-family: "JetBrains Mono";
                                                             font-size: 10px;
@@ -2083,7 +2102,7 @@ export component AppWindow inherits Window {
                                                                         padding-left: 4px;
                                                                         padding-right: 4px;
                                                                         Text {
-                                                                            text: "(trimmed)";
+                                                                            text: I18n.diff-trimmed-token;
                                                                             color: Theme.success;
                                                                             font-family: "JetBrains Mono";
                                                                             font-size: 10px;
@@ -2118,106 +2137,15 @@ export component AppWindow inherits Window {
                         alignment: center;
                         EnvSwitch {
                             checked: root.overwrite-existing;
-                            label: "Overwrite existing .env files";
+                            label: I18n.overwrite-existing;
                             toggled => { root.overwrite-existing = !root.overwrite-existing; }
                         }
                     }
                     EnvButton {
-                        label: "Restore " + root.restore-selected-count + " Files";
+                        label: I18n.thai ? ("คืนค่า " + root.restore-selected-count + " ไฟล์") : ("Restore " + root.restore-selected-count + " Files");
                         icon-commands: root.ic-download;
                         primary: true;
                         clicked => { root.run-restore(); }
-                    }
-                }
-            }
-
-            // --- SCREEN 4: SETTINGS ---
-            if root.active-screen == 4 : VerticalLayout {
-                padding: 24px;
-                spacing: 14px;
-                alignment: start;
-
-                HorizontalLayout {
-                    alignment: space-between;
-                    Text {
-                        text: "Settings";
-                        color: Theme.text;
-                        font-size: 16px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        EnvButton {
-                            label: "← Done";
-                            active: true;
-                            compact: true;
-                            clicked => { root.active-screen = root.source-dir-text != "" ? 1 : 0; }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    border-radius: 12px;
-                    background: Theme.surface;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    HorizontalLayout {
-                        padding: 16px;
-                        alignment: space-between;
-                        VerticalLayout {
-                            spacing: 2px;
-                            Text { text: "Appearance"; color: Theme.text; font-size: 13px; font-weight: 600; }
-                            Text { text: "Defaults to Windows System Dark/Light theme"; color: Theme.text-dim; font-size: 12px; }
-                        }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            VerticalLayout { alignment: center; EnvButton { label: "System"; selected: root.theme-mode == 0; compact: true; clicked => { root.set-theme-mode(0); } } }
-                            VerticalLayout { alignment: center; EnvButton { label: "Light"; selected: root.theme-mode == 1; compact: true; clicked => { root.set-theme-mode(1); } } }
-                            VerticalLayout { alignment: center; EnvButton { label: "Dark"; selected: root.theme-mode == 2; compact: true; clicked => { root.set-theme-mode(2); } } }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    border-radius: 12px;
-                    background: Theme.surface;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    HorizontalLayout {
-                        padding: 16px;
-                        alignment: space-between;
-                        VerticalLayout {
-                            spacing: 2px;
-                            Text { text: "Desktop Notifications"; color: Theme.text; font-size: 13px; font-weight: 600; }
-                            Text { text: "Send native Windows OS notification after Pack & Restore completes"; color: Theme.text-dim; font-size: 12px; }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            EnvSwitch {
-                                checked: root.os-notifications-enabled;
-                                label: root.os-notifications-enabled ? "On" : "Off";
-                                toggled => { root.os-notifications-enabled = !root.os-notifications-enabled; }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    border-radius: 12px;
-                    background: Theme.surface;
-                    border-width: 1px;
-                    border-color: Theme.border;
-                    VerticalLayout {
-                        padding: 16px;
-                        spacing: 8px;
-                        Text { text: "About Envori"; color: Theme.text; font-size: 13px; font-weight: 600; }
-                        Text {
-                            text: "Version 1.0.0  •  Pure Rust + Slint Native Desktop (OFL Fonts: Kanit + Noto Sans Thai + JetBrains Mono, Windows Server --software ready)";
-                            color: Theme.text-dim;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
                     }
                 }
             }
@@ -2249,9 +2177,125 @@ export component AppWindow inherits Window {
                 VerticalLayout {
                     alignment: center;
                     EnvButton {
-                        label: "Dismiss";
+                        label: I18n.dismiss;
                         compact: true;
                         clicked => { root.status-message = ""; root.status-is-error = false; }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== FLOATING TOOLS & PREFERENCES POPOVER ====================
+    if root.open-tools-popover : TouchArea {
+        clicked => { root.open-tools-popover = false; }
+    }
+
+    if root.open-tools-popover : Rectangle {
+        width: 320px;
+        height: tools-content.preferred-height;
+        y: 52px;
+        x: max(16px, root.width - self.width - 14px);
+        border-radius: 14px;
+        background: Theme.card;
+        border-width: 1.5px;
+        border-color: Theme.border-strong;
+        drop-shadow-color: Theme.shadow;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+
+        TouchArea {}
+
+        FocusScope {
+            x: 0px;
+            width: 0px;
+            init => { self.focus(); }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.open-tools-popover = false;
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        tools-content := VerticalLayout {
+            padding: 14px;
+            spacing: 12px;
+            alignment: start;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: I18n.tools-title;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Esc";
+                    color: Theme.text-dim;
+                    font-family: "JetBrains Mono";
+                    font-size: 10px;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: I18n.appearance; color: Theme.text-muted; font-size: 11px; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    EnvButton { horizontal-stretch: 1; label: I18n.theme-system; selected: root.theme-mode == 0; compact: true; clicked => { root.set-theme-mode(0); } }
+                    EnvButton { horizontal-stretch: 1; label: I18n.theme-light; selected: root.theme-mode == 1; compact: true; clicked => { root.set-theme-mode(1); } }
+                    EnvButton { horizontal-stretch: 1; label: I18n.theme-dark; selected: root.theme-mode == 2; compact: true; clicked => { root.set-theme-mode(2); } }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: I18n.language-label; color: Theme.text-muted; font-size: 11px; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    EnvButton { horizontal-stretch: 1; label: "English"; selected: !I18n.thai; compact: true; clicked => { root.set-language(false); } }
+                    EnvButton { horizontal-stretch: 1; label: "ไทย"; selected: I18n.thai; compact: true; clicked => { root.set-language(true); } }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: I18n.notifications-label; color: Theme.text-muted; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                EnvSwitch {
+                    checked: root.os-notifications-enabled;
+                    label: root.os-notifications-enabled ? I18n.on-lbl : I18n.off-lbl;
+                    toggled => { root.os-notifications-enabled = !root.os-notifications-enabled; }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: I18n.about-footer;
+                    color: Theme.text-dim;
+                    font-family: "JetBrains Mono";
+                    font-size: 10px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                }
+                EnvButton {
+                    label: I18n.rescan-now;
+                    active: true;
+                    compact: true;
+                    clicked => {
+                        root.open-tools-popover = false;
+                        root.manual-rescan();
                     }
                 }
             }
