@@ -142,16 +142,21 @@ jobs:
           mkdir -p dist linux-tar
           cp target/release/envori LICENSE README.md packaging/linux/envori.desktop linux-tar/
           cp ui/envori-logo.svg linux-tar/envori.svg
+          cp packaging/icons/envori-256.png linux-tar/envori.png
           tar -C linux-tar -czf "dist/Envori-linux-x86_64.tar.gz" .
 
           DEB_ROOT="dist/deb/envori_${VER}_amd64"
           mkdir -p "$DEB_ROOT/DEBIAN" \
                    "$DEB_ROOT/usr/bin" \
                    "$DEB_ROOT/usr/share/applications" \
-                   "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps"
+                   "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps" \
+                   "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps" \
+                   "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps"
           install -m 0755 target/release/envori "$DEB_ROOT/usr/bin/envori"
           install -m 0644 packaging/linux/envori.desktop "$DEB_ROOT/usr/share/applications/envori.desktop"
           install -m 0644 ui/envori-logo.svg "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps/envori.svg"
+          install -m 0644 packaging/icons/envori-256.png "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/envori.png"
+          install -m 0644 packaging/icons/envori-512.png "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps/envori.png"
           cat > "$DEB_ROOT/DEBIAN/control" <<EOF
           Package: envori
           Version: ${VER}

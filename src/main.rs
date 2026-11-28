@@ -11,6 +11,11 @@ use envori::platform::{
     clean_display_path, clean_parent_dir, copy_file_to_clipboard, copy_text_to_clipboard,
     open_in_explorer, send_os_notification,
 };
+use envori::updater::{
+    check_latest_release, cleanup_stale_update_artifacts, current_app_version,
+    download_and_apply_update, relaunch_and_exit, UpdateApplyOutcome, UpdateCheckOutcome,
+    UpdateInfo,
+};
 use envori::{
     AppWindow, DiffItem, FilterChipItem, I18n, PackItem, PeekLineItem, RestoreItem, Theme,
 };
@@ -22,7 +27,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -966,7 +971,159 @@ fn update_diff_preview(ui: &AppWindow, state: &AppState, row: usize) {
     ui.set_diff_items(ModelRc::new(VecModel::from(diffs)));
 }
 
+fn spawn_update_check(
+    ui: &AppWindow,
+    latest_slot: &Arc<Mutex<Option<UpdateInfo>>>,
+    update_busy: &Arc<AtomicBool>,
+    silent_on_error: bool,
+) {
+    if update_busy.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    ui.set_update_status(1);
+    if !silent_on_error {
+        ui.set_update_detail("".into());
+    }
+
+    let ui_weak = ui.as_weak();
+    let slot = Arc::clone(latest_slot);
+    let busy = Arc::clone(update_busy);
+
+    std::thread::spawn(move || {
+        let res = check_latest_release();
+        let _ = slint::invoke_from_event_loop(move || {
+            busy.store(false, Ordering::Release);
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let thai = is_thai(&ui);
+            match res {
+                Ok(UpdateCheckOutcome::UpdateAvailable(info)) => {
+                    let ver = info.latest_version.clone();
+                    let detail = if info.asset_size > 0 {
+                        format!("v{} ({})", ver, format_bytes(info.asset_size))
+                    } else {
+                        format!("v{}", ver)
+                    };
+                    if let Ok(mut guard) = slot.lock() {
+                        *guard = Some(info);
+                    }
+                    ui.set_update_latest_version(ver.clone().into());
+                    ui.set_update_detail(detail.into());
+                    ui.set_update_status(3);
+                    if !silent_on_error {
+                        let msg = if thai {
+                            format!("พบเวอร์ชันใหม่ v{} พร้อมอัปเดตในตัวโปรแกรม", ver)
+                        } else {
+                            format!("Envori v{} is available for in-app update", ver)
+                        };
+                        set_status(&ui, msg, false);
+                    }
+                }
+                Ok(UpdateCheckOutcome::UpToDate { current_version }) => {
+                    if let Ok(mut guard) = slot.lock() {
+                        *guard = None;
+                    }
+                    ui.set_update_latest_version("".into());
+                    ui.set_update_detail(format!("v{}", current_version).into());
+                    ui.set_update_status(2);
+                    if !silent_on_error {
+                        let msg = if thai {
+                            format!("คุณใช้งานเวอร์ชันล่าสุดแล้ว (v{})", current_version)
+                        } else {
+                            format!("Envori is up to date (v{})", current_version)
+                        };
+                        set_status(&ui, msg, false);
+                    }
+                }
+                Err(err) => {
+                    if silent_on_error {
+                        ui.set_update_status(0);
+                        ui.set_update_detail("".into());
+                    } else {
+                        ui.set_update_status(5);
+                        ui.set_update_detail(err.clone().into());
+                        set_status(&ui, err, true);
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn spawn_install_update(ui: &AppWindow, info: UpdateInfo, update_busy: &Arc<AtomicBool>) {
+    if update_busy.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let thai = is_thai(ui);
+    ui.set_update_status(4);
+    ui.set_update_detail(
+        if thai {
+            "กำลังดาวน์โหลดและตรวจ SHA-256..."
+        } else {
+            "Downloading & verifying SHA-256..."
+        }
+        .into(),
+    );
+
+    let ui_weak = ui.as_weak();
+    let busy = Arc::clone(update_busy);
+
+    std::thread::spawn(move || {
+        let mut last_reported: u64 = 0;
+        let prog_weak = ui_weak.clone();
+        let res = download_and_apply_update(&info, |dl, total| {
+            if dl.saturating_sub(last_reported) < 256 * 1024 && (total == 0 || dl < total) {
+                return;
+            }
+            last_reported = dl;
+            let pw = prog_weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(ui) = pw.upgrade() else { return };
+                let label = if total > 0 && dl >= total {
+                    if is_thai(&ui) {
+                        "กำลังตรวจสอบ SHA-256 และสลับไฟล์...".to_string()
+                    } else {
+                        "Verifying SHA-256 & applying...".to_string()
+                    }
+                } else if total > 0 {
+                    format!("{} / {}", format_bytes(dl), format_bytes(total))
+                } else {
+                    format_bytes(dl)
+                };
+                ui.set_update_detail(label.into());
+            });
+        });
+
+        let target_ver = info.latest_version.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            busy.store(false, Ordering::Release);
+            let Some(ui) = ui_weak.upgrade() else { return };
+            match res {
+                Ok(UpdateApplyOutcome::RelaunchReady { executable }) => {
+                    if let Err(err) = relaunch_and_exit(&executable) {
+                        ui.set_update_status(5);
+                        ui.set_update_detail(err.clone().into());
+                        set_status(&ui, err, true);
+                    } else {
+                        let _ = target_ver;
+                        let _ = slint::quit_event_loop();
+                    }
+                }
+                Ok(UpdateApplyOutcome::DeferredHelperSpawned) => {
+                    let _ = slint::quit_event_loop();
+                }
+                Err(err) => {
+                    ui.set_update_status(5);
+                    ui.set_update_detail(err.clone().into());
+                    set_status(&ui, err, true);
+                }
+            }
+        });
+    });
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    cleanup_stale_update_artifacts();
+
     if std::env::args().any(|a| a == "--software") && std::env::var_os("SLINT_BACKEND").is_none() {
         std::env::set_var("SLINT_BACKEND", "winit-software");
     } else if std::env::var_os("SLINT_BACKEND").is_none() {
@@ -977,6 +1134,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let ui = AppWindow::new()?;
     let state = Rc::new(RefCell::new(AppState::default()));
+    let update_busy = Arc::new(AtomicBool::new(false));
+    let latest_update: Arc<Mutex<Option<UpdateInfo>>> = Arc::new(Mutex::new(None));
     let watcher_dirty = Arc::new(AtomicBool::new(false));
     let watcher_wake = Arc::new(AtomicBool::new(false));
     let live_watcher = Rc::new(RefCell::new(LiveWatcher::new(
@@ -985,12 +1144,24 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.as_weak(),
     )));
 
-    // Detect Windows System Theme on startup
+    // Detect Windows System Theme on startup and sync bundled metadata
     Theme::get(&ui).set_dark_mode(is_system_dark_mode());
     {
         let i18n = I18n::get(&ui);
+        i18n.set_app_version(current_app_version().into());
         i18n.set_macos(cfg!(target_os = "macos"));
         i18n.set_linux(cfg!(all(unix, not(target_os = "macos"))));
+    }
+
+    if !std::env::args().any(|a| a == "--no-update-check") {
+        let ui_weak_upd = ui.as_weak();
+        let slot_upd = Arc::clone(&latest_update);
+        let busy_upd = Arc::clone(&update_busy);
+        Timer::single_shot(Duration::from_millis(1800), move || {
+            if let Some(ui) = ui_weak_upd.upgrade() {
+                spawn_update_check(&ui, &slot_upd, &busy_upd, true);
+            }
+        });
     }
 
     // Optional CLI startup path: `envori.exe <folder-or-zip>`
@@ -1819,6 +1990,31 @@ fn main() -> Result<(), slint::PlatformError> {
                 },
                 false,
             );
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let slot = Arc::clone(&latest_update);
+        let busy = Arc::clone(&update_busy);
+        ui.on_check_for_updates(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            spawn_update_check(&ui, &slot, &busy, false);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let slot = Arc::clone(&latest_update);
+        let busy = Arc::clone(&update_busy);
+        ui.on_install_update(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let maybe_info = slot.lock().ok().and_then(|g| g.clone());
+            if let Some(info) = maybe_info {
+                spawn_install_update(&ui, info, &busy);
+            } else {
+                spawn_update_check(&ui, &slot, &busy, false);
+            }
         });
     }
 

@@ -2,7 +2,7 @@
   <img src="docs/assets/envori-logo.svg" alt="Envori Logo" width="96" height="96">
   <h1>Envori</h1>
   <p><strong>Safely pack, AES-256 encrypt, diff, and restore <code>.env</code> files across monorepos.</strong></p>
-  <p>Native Rust &amp; Slint desktop utility for Windows, macOS, and Linux &mdash; 100% offline, zero telemetry, and completely free under the MIT License.</p>
+  <p>Native Rust &amp; Slint desktop utility for Windows, macOS, and Linux &mdash; 100% local <code>.env</code> processing, zero telemetry, built-in SHA-256 verified updates, and free under the MIT License.</p>
 
   <p>
     <a href="https://github.com/dimenshade-official/envori/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/dimenshade-official/envori/ci.yml?branch=main&label=CI" alt="CI Status"></a>
@@ -78,6 +78,7 @@ Moving `.env` configurations between workstations, monorepo branches, or fresh O
 
 ### Real-Time Sync, Bilingual UI & Compatibility
 - **Native OS File Watchers:** Uses `ReadDirectoryChangesW` (Windows), `FSEvents` (macOS), and `inotify` (Linux) with metadata fingerprinting so edited, deleted, or newly created `.env` files update live.
+- **One-Click In-App Self-Update:** Checks GitHub Releases asynchronously, verifies the downloaded package against `SHA256SUMS.txt`, swaps the executable or `.app` bundle cleanly, and restarts without re-downloading an installer.
 - **Bilingual EN / TH UI:** English default with instant switching to Thai (`Kanit`, `Noto Sans Thai`, and `JetBrains Mono` fonts bundled directly in the binary).
 - **Zero-GPU Server Support (`--software`):** Works smoothly inside VMs, headless sessions, and Windows Server environments lacking hardware OpenGL/DX12 drivers.
 
@@ -170,8 +171,9 @@ envori/
 ├── src/
 │   ├── core.rs          # Env scanner, safe key search, heuristics, AES-256 pack/restore, backup & diffs
 │   ├── platform.rs      # Windows/macOS/Linux clipboard (text + file drop), Reveal in Explorer/Finder, OS toast
+│   ├── updater.rs       # In-app GitHub Releases updater with SHA-256 verification and atomic swap
 │   ├── lib.rs           # Library exports & Slint include_modules!
-│   └── main.rs          # App state, notify real-time FS watcher, drag & drop, UI callbacks
+│   └── main.rs          # App state, notify real-time FS watcher, drag & drop, UI & update callbacks
 ├── ui/
 │   ├── app.slint        # Main multi-screen desktop UI + Tools popover + inline AES-256 unlock
 │   ├── components.slint # Design tokens, I18n (EN/TH + macOS/Linux labels), keyboard nav list, EnvInput
@@ -181,7 +183,7 @@ envori/
 │   ├── windows/         # Inno Setup installer script (envori.iss)
 │   ├── macos/           # Bundle Info.plist for universal .app/.dmg
 │   ├── linux/           # Freedesktop .desktop entry
-│   └── icons/           # 1024x1024 PNG & multi-res .ico generated from envori-logo.svg
+│   └── icons/           # 1024px/512px/256px PNG & multi-res .ico embedded via winresource & bundles
 ├── docs/                # GitHub Pages landing site (TablePlus + Envdrop inspired)
 ├── .github/workflows/   # ci.yml (Win/macOS/Linux + Security) & release.yml (Installers + Attestations)
 └── docker-compose.yml   # Local reproducible CI + Trivy + Gitleaks containers

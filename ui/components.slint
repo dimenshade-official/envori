@@ -126,6 +126,8 @@ export global I18n {
     out property <string> password-placeholder: thai ? "รหัสผ่านไฟล์ .zip..." : "Archive passphrase...";
     out property <string> unlock-btn: thai ? "ปลดล็อก" : "Unlock";
 
+    in-out property <string> app-version: "1.1.0";
+
     out property <string> tools-title: thai ? "ตั้งค่าและเครื่องมือ" : "Tools & Preferences";
     out property <string> appearance: thai ? "ธีมหน้าจอ" : "Appearance";
     out property <string> theme-system: thai ? "ระบบ" : "System";
@@ -133,10 +135,18 @@ export global I18n {
     out property <string> theme-dark: thai ? "มืด" : "Dark";
     out property <string> language-label: thai ? "ภาษา" : "Language";
     out property <string> notifications-label: thai ? "การแจ้งเตือน OS" : "OS Notifications";
+    out property <string> updates-label: thai ? "อัปเดตซอฟต์แวร์" : "Software Updates";
+    out property <string> update-check-btn: thai ? "ตรวจสอบ" : "Check";
+    out property <string> update-checking: thai ? "กำลังตรวจสอบเวอร์ชันล่าสุด..." : "Checking for updates...";
+    out property <string> update-up-to-date: thai ? "เป็นเวอร์ชันล่าสุดแล้ว" : "Up to date";
+    out property <string> update-available: thai ? "พร้อมอัปเดตเป็น" : "Update available:";
+    out property <string> update-now-btn: thai ? "อัปเดตทันที" : "Update Now";
+    out property <string> update-installing: thai ? "กำลังอัปเดตและรีสตาร์ท..." : "Updating & restarting...";
+    out property <string> update-not-checked: thai ? "เช็กอัปเดตอัตโนมัติจาก GitHub Releases" : "Auto-checks GitHub Releases";
     out property <string> rescan-now: thai ? "ซิงค์ข้อมูลใหม่" : "Rescan Now";
     out property <string> on-lbl: thai ? "เปิด" : "On";
     out property <string> off-lbl: thai ? "ปิด" : "Off";
-    out property <string> about-footer: thai ? "Envori v1.0.0 · Voraprot Seesod" : "Envori v1.0.0 · Voraprot Seesod";
+    out property <string> about-footer: "Envori v" + app-version + " · Voraprot Seesod";
     out property <string> dismiss: thai ? "ปิด" : "Dismiss";
 }
 
@@ -414,6 +424,7 @@ export component IconOnlyButton inherits Rectangle {
     in property <string> icon-commands;
     in property <bool> active: false;
     in property <bool> compact: false;
+    in property <bool> badge-dot: false;
     callback clicked();
 
     width: compact ? 26px : 34px;
@@ -437,6 +448,17 @@ export component IconOnlyButton inherits Rectangle {
         height: root.compact ? 13px : 16px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
+    }
+
+    if root.badge-dot : Rectangle {
+        x: parent.width - 8px;
+        y: 3px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.success;
+        border-width: 1.5px;
+        border-color: Theme.surface;
     }
 }
 

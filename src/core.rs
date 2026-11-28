@@ -576,7 +576,7 @@ pub fn pack_env_files_with_options(
     Ok(manifest)
 }
 
-fn is_safe_relative_path(rel: &str) -> bool {
+pub fn is_safe_relative_path(rel: &str) -> bool {
     let path = Path::new(rel);
     if path.is_absolute() {
         return false;

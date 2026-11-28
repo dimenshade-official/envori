@@ -339,6 +339,15 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_open_tools_popover(true);
         save_snapshot(&ui, &out_dir, "07_tools_popover_dark");
 
+        // Showcase Update Available state inside Tools Popover + Header
+        ui.set_update_status(3);
+        ui.set_update_latest_version("1.2.0".into());
+        ui.set_update_detail("v1.2.0 ready (14.8 MB)".into());
+        save_snapshot(&ui, &out_dir, "14_tools_update_dark");
+        ui.set_update_status(0);
+        ui.set_update_latest_version("".into());
+        ui.set_update_detail("".into());
+
         // Showcase Thai Localization with Tools Popover open
         I18n::get(&ui).set_thai(true);
         ui.set_env_dropdown_label("ประเภท: ทั้งหมด (16)".into());

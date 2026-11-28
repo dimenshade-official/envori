@@ -23,8 +23,8 @@
       heroMetaAuthor: "by Voraprot Seesod",
       heroTitle: "Keep every .env file safe, diffed, and portable.",
       heroSubtitle:
-        "Native Rust & Slint utility for Windows, macOS, and Linux. Masks secrets by default, encrypts archives with AES-256, and snapshots files before overwrite — 100% offline.",
-      heroDownloadDefault: "Download v1.0.0",
+        "Native Rust & Slint utility for Windows, macOS, and Linux. Masks secrets by default, encrypts archives with AES-256, snapshots files before overwrite, and updates cleanly in-app.",
+      heroDownloadDefault: "Download v1.1.0",
       heroAllPlatforms: "All platforms →",
       tabPack: "Pack & Filter",
       tabAes: "AES-256 Lock",
@@ -48,9 +48,9 @@
       c2Title: "AES-256 + Auto-Backup",
       c2Body:
         "Standard WinZip AE-2 passphrase locking plus automatic .envori-backups/ zip snapshots before any file is overwritten — unlocked free forever.",
-      c3Title: "Zero Cloud · Audited Rust",
+      c3Title: "Local Secrets · In-App Updates",
       c3Body:
-        "No analytics, no network sockets, path-traversal guard before every extract, verified with Trivy, Gitleaks, cargo-audit, and Sigstore.",
+        "Your .env values never leave disk. Built-in updater checks GitHub Releases, verifies SHA256SUMS.txt, and restarts cleanly — verified by Trivy and Gitleaks.",
       dlTitle: "Downloads",
       dlSub:
         "Built natively by GitHub Actions runners with SHA-256 checksums and provenance attestations.",
@@ -88,8 +88,8 @@
       heroMetaAuthor: "พัฒนาโดย Voraprot Seesod",
       heroTitle: "จัดการไฟล์ .env ให้ปลอดภัย ดูจุดต่าง และพกพาง่าย",
       heroSubtitle:
-        "พัฒนาด้วย Rust และ Slint สำหรับ Windows, macOS และ Linux ซ่อนค่าความลับเป็นค่าเริ่มต้น เข้ารหัสซิป AES-256 และสำรองไฟล์ก่อนเขียนทับ — ทำงานออฟไลน์ 100%",
-      heroDownloadDefault: "ดาวน์โหลด v1.0.0",
+        "พัฒนาด้วย Rust และ Slint สำหรับ Windows, macOS และ Linux ซ่อนค่าความลับเป็นค่าเริ่มต้น เข้ารหัสซิป AES-256 สำรองไฟล์ก่อนเขียนทับ และอัปเดตได้ในตัวโปรแกรม",
+      heroDownloadDefault: "ดาวน์โหลด v1.1.0",
       heroAllPlatforms: "ดูทุกแพลตฟอร์ม →",
       tabPack: "แพ็กและกรอง",
       tabAes: "เข้ารหัส AES-256",
@@ -113,9 +113,9 @@
       c2Title: "AES-256 และ Auto-Backup ฟรี",
       c2Body:
         "ล็อกไฟล์ซิปด้วยรหัสผ่าน WinZip AE-2 และสร้างไฟล์สำรองย้อนหลังใน .envori-backups/ ก่อนเขียนทับ — แจกฟรีไม่มีค่าใช้จ่าย",
-      c3Title: "Zero Cloud · ผ่านการตรวจสอบแล้ว",
+      c3Title: "Zero Telemetry · อัปเดตในตัว",
       c3Body:
-        "ไม่มีการส่งสถิติออกเน็ต ป้องกัน Zip Path Traversal และตรวจสอบโค้ดด้วย Trivy, Gitleaks, cargo-audit และ Sigstore",
+        "ข้อมูล .env ไม่เคยออกจากเครื่อง ตัวอัปเดตดึงจาก GitHub Releases และตรวจสอบแฮช SHA256SUMS.txt ก่อนทับไฟล์ — ผ่านสแกน Trivy และ Gitleaks",
       dlTitle: "ดาวน์โหลด",
       dlSub:
         "คอมไพล์จาก GitHub Actions ครบทุก OS พร้อมไฟล์เช็กแฮช SHA-256 และ Build Provenance",
@@ -172,7 +172,7 @@
     if (uaData.indexOf("linux") !== -1 || p.indexOf("linux") !== -1 || ua.indexOf("x11") !== -1) {
       return {
         key: "linux",
-        href: RELEASE_BASE + "envori_1.0.0_amd64.deb",
+        href: RELEASE_BASE + "envori_1.1.0_amd64.deb",
         en: "Download for Linux (.deb)",
         th: "ดาวน์โหลดสำหรับ Linux (.deb)"
       };
@@ -180,8 +180,8 @@
     return {
       key: "default",
       href: "#downloads",
-      en: "Download v1.0.0",
-      th: "ดาวน์โหลด v1.0.0"
+      en: "Download v1.1.0",
+      th: "ดาวน์โหลด v1.1.0"
     };
   }
 

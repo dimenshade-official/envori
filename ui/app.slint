@@ -58,7 +58,7 @@ export struct DiffItem {
 
 export component AppWindow inherits Window {
     title: "Envori";
-    icon: @image-url("envori-logo.svg");
+    icon: @image-url("../packaging/icons/envori-256.png");
     default-font-family: "Kanit";
     preferred-width: 1040px;
     preferred-height: 700px;
@@ -133,6 +133,11 @@ export component AppWindow inherits Window {
     in-out property <string> restore-summary-text: "0 files";
     in-out property <int> restore-selected-count: 0;
 
+    // Updater state (0=idle, 1=checking, 2=up-to-date, 3=available, 4=installing, 5=error)
+    in-out property <int> update-status: 0;
+    in-out property <string> update-latest-version: "";
+    in-out property <string> update-detail: "";
+
     // Status banner
     in-out property <string> status-message: "";
     in-out property <bool> status-is-error: false;
@@ -167,6 +172,8 @@ export component AppWindow inherits Window {
     callback set-theme-mode(int);
     callback set-language(bool);
     callback manual-rescan();
+    callback check-for-updates();
+    callback install-update();
 
     // Icon SVG paths (Lucide 24x24)
     property <string> ic-upload: "M 4 14.9 A 7 7 0 1 1 15.71 8 H 17.5 A 4.5 4.5 0 0 1 20 16.24 M 12 12 V 21 M 16 16 L 12 12 L 8 16";
@@ -203,7 +210,7 @@ export component AppWindow inherits Window {
 
                 // Left: Clickable Logo -> Home
                 TouchArea {
-                    width: 155px;
+                    width: 195px;
                     mouse-cursor: pointer;
                     clicked => { root.active-screen = 0; }
                     HorizontalLayout {
@@ -212,7 +219,7 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             alignment: center;
                             Image {
-                                source: @image-url("envori-logo.svg");
+                                source: @image-url("../packaging/icons/envori-256.png");
                                 width: 28px;
                                 height: 28px;
                             }
@@ -243,11 +250,50 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Right: Quick Language Switch & Tools Menu
+                // Right: Optional Update Pill, Quick Language Switch & Tools Menu
                 HorizontalLayout {
-                    width: 155px;
+                    width: 195px;
                     alignment: end;
                     spacing: 6px;
+                    if (root.update-status == 3 || root.update-status == 4) && root.update-latest-version != "" : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 30px;
+                            border-radius: 8px;
+                            background: upd-ta.has-hover ? Theme.hover : Theme.success-soft;
+                            border-width: 1px;
+                            border-color: Theme.success;
+                            upd-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.open-pack-dropdown = 0;
+                                    root.open-tools-popover = true;
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 9px;
+                                spacing: 5px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    VecIcon {
+                                        commands: root.ic-download;
+                                        icon-color: Theme.success;
+                                        width: 12px;
+                                        height: 12px;
+                                    }
+                                }
+                                Text {
+                                    text: "v" + root.update-latest-version;
+                                    color: Theme.success;
+                                    font-family: "JetBrains Mono";
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
                     VerticalLayout {
                         alignment: center;
                         EnvButton {
@@ -264,6 +310,7 @@ export component AppWindow inherits Window {
                         IconOnlyButton {
                             icon-commands: root.ic-gear;
                             active: root.open-tools-popover;
+                            badge-dot: root.update-status == 3 || root.update-status == 4;
                             clicked => {
                                 root.open-pack-dropdown = 0;
                                 root.open-tools-popover = !root.open-tools-popover;
@@ -2409,7 +2456,7 @@ export component AppWindow inherits Window {
     }
 
     if root.open-tools-popover : Rectangle {
-        width: 356px;
+        width: 368px;
         height: tools-content.preferred-height;
         y: 52px;
         x: max(16px, root.width - self.width - 14px);
@@ -2489,6 +2536,70 @@ export component AppWindow inherits Window {
                     checked: root.os-notifications-enabled;
                     label: root.os-notifications-enabled ? I18n.on-lbl : I18n.off-lbl;
                     toggled => { root.os-notifications-enabled = !root.os-notifications-enabled; }
+                }
+            }
+
+            Rectangle {
+                border-radius: 10px;
+                background: root.update-status == 3 ? Theme.success-soft
+                          : (root.update-status == 5 ? Theme.danger-soft : Theme.surface);
+                border-width: 1px;
+                border-color: root.update-status == 3 ? Theme.success
+                            : (root.update-status == 5 ? Theme.danger : Theme.border);
+
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        spacing: 2px;
+                        alignment: center;
+                        Text {
+                            text: root.update-status == 3
+                                ? (I18n.update-available + " v" + root.update-latest-version)
+                                : I18n.updates-label;
+                            color: root.update-status == 3 ? Theme.success
+                                 : (root.update-status == 5 ? Theme.danger : Theme.text);
+                            font-size: 12px;
+                            font-weight: 700;
+                            min-width: 0px;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.update-detail != "" ? root.update-detail
+                                : (root.update-status == 1 ? I18n.update-checking
+                                : (root.update-status == 2 ? I18n.update-up-to-date
+                                : (root.update-status == 4 ? I18n.update-installing
+                                : I18n.update-not-checked)));
+                            color: Theme.text-muted;
+                            font-family: "JetBrains Mono";
+                            font-size: 10px;
+                            min-width: 0px;
+                            overflow: elide;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        if root.update-status == 3 || root.update-status == 4 : EnvButton {
+                            label: I18n.update-now-btn;
+                            icon-commands: root.ic-download;
+                            primary: true;
+                            compact: true;
+                            enabled: root.update-status == 3;
+                            clicked => { root.install-update(); }
+                        }
+                        if root.update-status != 3 && root.update-status != 4 : EnvButton {
+                            label: I18n.update-check-btn;
+                            icon-commands: root.ic-refresh;
+                            active: true;
+                            compact: true;
+                            enabled: root.update-status != 1;
+                            clicked => { root.check-for-updates(); }
+                        }
+                    }
                 }
             }
 
