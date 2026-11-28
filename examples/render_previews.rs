@@ -1,6 +1,6 @@
 use envori::core::{
-    build_pack_filter_chips, build_tree_lines, format_bytes, inspect_zip_for_restore,
-    pack_env_files, parse_peek_lines, scan_env_files, DiffKind,
+    build_pack_filter_chips, build_tree_lines, format_bytes, format_diff_entry,
+    inspect_zip_for_restore, pack_env_files, parse_peek_lines, scan_env_files, DiffKind,
 };
 use envori::platform::{clean_display_path, clean_parent_dir};
 use envori::{AppWindow, DiffItem, FilterChipItem, PackItem, PeekLineItem, RestoreItem, Theme};
@@ -115,7 +115,7 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
     (count, selected_paths)
 }
 
-fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
+fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path, masked: bool) {
     let (_m, rentries) = inspect_zip_for_restore(zip_path, Some(target_dir))
         .expect("inspect_zip_for_restore failed");
     let conflict_count = rentries.iter().filter(|e| e.exists).count();
@@ -157,6 +157,7 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
         format!("{} New  •  {} Conflict", new_count, conflict_count).into(),
     );
     ui.set_selected_restore_index(0);
+    ui.set_diff_mask_secrets(masked);
     if let Some(first) = rentries.first() {
         ui.set_diff_filename(first.relative_path.clone().into());
         let mut dest = target_dir.to_path_buf();
@@ -165,17 +166,52 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
         }
         ui.set_diff_full_path(clean_display_path(&dest).into());
         ui.set_diff_dir_path(clean_parent_dir(&dest).into());
+        let mut ch = 0usize;
+        let mut ad = 0usize;
+        let mut rm = 0usize;
+        for d in &first.diff_lines {
+            match d.kind {
+                DiffKind::Changed => ch += 1,
+                DiffKind::Added => ad += 1,
+                DiffKind::Removed => rm += 1,
+                DiffKind::Unchanged => {}
+            }
+        }
+        let mut parts = Vec::new();
+        if ch > 0 {
+            parts.push(format!("~{} changed", ch));
+        }
+        if ad > 0 {
+            parts.push(format!("+{} added", ad));
+        }
+        if rm > 0 {
+            parts.push(format!("-{} removed", rm));
+        }
+        ui.set_diff_summary_text(parts.join("  ").into());
+
         let diffs: Vec<DiffItem> = first
             .diff_lines
             .iter()
-            .map(|d| DiffItem {
-                key: d.key.clone().into(),
-                kind: match d.kind {
-                    DiffKind::Added => "added",
-                    DiffKind::Changed => "changed",
-                    DiffKind::Unchanged => "unchanged",
+            .map(|d| {
+                let row = format_diff_entry(d, masked);
+                DiffItem {
+                    key: row.key.into(),
+                    kind: match row.kind {
+                        DiffKind::Added => "added",
+                        DiffKind::Changed => "changed",
+                        DiffKind::Removed => "removed",
+                        DiffKind::Unchanged => "unchanged",
+                    }
+                    .into(),
+                    is_secret: row.is_secret,
+                    old_prefix: row.old_prefix.into(),
+                    old_diff: row.old_diff.into(),
+                    old_suffix: row.old_suffix.into(),
+                    new_prefix: row.new_prefix.into(),
+                    new_diff: row.new_diff.into(),
+                    new_suffix: row.new_suffix.into(),
+                    change_hint: row.change_hint.into(),
                 }
-                .into(),
             })
             .collect();
         ui.set_diff_items(ModelRc::new(VecModel::from(diffs)));
@@ -249,7 +285,7 @@ fn main() -> Result<(), slint::PlatformError> {
         .unwrap();
         fs::write(
             pop_target.join("apps/api/.env"),
-            "NODE_ENV=production\nPORT=3000\n",
+            "NODE_ENV=development\nPORT=3000\nDATABASE_URL=postgres://staging.local:5432/app\nJWT_SECRET=old-secret-token\nLEGACY_TEMP_VAR=remove-me\n",
         )
         .unwrap();
 
@@ -257,14 +293,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let pop_zip = tmp_root.join("monorepo-envs.zip");
         pack_env_files(&pop_src, &ppaths, &pop_zip).expect("pack pop failed");
 
-        Theme::get(&ui).set_dark_mode(false);
-        ui.set_theme_mode(1);
-        ui.set_active_screen(1);
-        save_snapshot(&ui, &out_dir, "05_pack_light");
-
-        // Showcase safe key search match badge in Dark Mode
-        Theme::get(&ui).set_dark_mode(true);
-        ui.set_theme_mode(2);
+        // Showcase safe key search match badge in Dark Mode before switching to Light
         ui.set_search_query("jwt".into());
         ui.set_pack_items(ModelRc::new(VecModel::from(vec![PackItem {
             relative_path: "apps/api/.env".into(),
@@ -279,19 +308,26 @@ fn main() -> Result<(), slint::PlatformError> {
         }])));
         ui.set_pack_selected_count(1);
         ui.set_pack_summary_text("1 of 1 files selected".into());
+        ui.set_active_screen(1);
         save_snapshot(&ui, &out_dir, "10_pack_key_search_dark");
         ui.set_search_query("".into());
 
-        Theme::get(&ui).set_dark_mode(true);
-        ui.set_theme_mode(2);
-        load_restore_view(&ui, &pop_zip, &pop_target);
+        load_restore_view(&ui, &pop_zip, &pop_target, true);
         ui.set_status_message("Selected all 2 file(s) for restore".into());
         ui.set_active_screen(3);
         save_snapshot(&ui, &out_dir, "06_restore_populated_dark");
 
+        load_restore_view(&ui, &pop_zip, &pop_target, false);
+        save_snapshot(&ui, &out_dir, "11_restore_diff_visible_dark");
+
         ui.set_status_message("".into());
         ui.set_active_screen(4);
         save_snapshot(&ui, &out_dir, "07_settings_dark");
+
+        Theme::get(&ui).set_dark_mode(false);
+        ui.set_theme_mode(1);
+        ui.set_active_screen(1);
+        save_snapshot(&ui, &out_dir, "05_pack_light");
 
         let _ = fs::remove_dir_all(&tmp_root);
         let _ = slint::quit_event_loop();

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::UNIX_EPOCH;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 use walkdir::{DirEntry, WalkDir};
@@ -52,13 +53,40 @@ pub struct RestoreEntry {
 pub enum DiffKind {
     Added,
     Changed,
+    Removed,
     Unchanged,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiffLine {
     pub key: String,
     pub kind: DiffKind,
+    pub old_value: Option<String>,
+    pub new_value: Option<String>,
+    pub is_secret: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValueDiffSpan {
+    pub common_prefix: String,
+    pub old_diff: String,
+    pub new_diff: String,
+    pub common_suffix: String,
+    pub diff_char_pos: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormattedDiffRow {
+    pub key: String,
+    pub kind: DiffKind,
+    pub is_secret: bool,
+    pub old_prefix: String,
+    pub old_diff: String,
+    pub old_suffix: String,
+    pub new_prefix: String,
+    pub new_diff: String,
+    pub new_suffix: String,
+    pub change_hint: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -103,6 +131,13 @@ pub fn extract_env_tag(filename: &str) -> String {
         }
     }
     "other".to_string()
+}
+
+pub fn is_excluded_path(path: &Path) -> bool {
+    path.components().any(|c| {
+        let s = c.as_os_str().to_string_lossy();
+        EXCLUDED_DIRS.iter().any(|d| *d == s)
+    })
 }
 
 fn is_excluded_dir(entry: &DirEntry) -> bool {
@@ -313,6 +348,17 @@ pub struct PeekEntry {
     pub is_comment: bool,
 }
 
+pub fn is_safe_literal_value(val: &str) -> bool {
+    let val_trim = val.trim();
+    val_trim.is_empty()
+        || val_trim.starts_with('<')
+        || matches!(
+            val_trim.to_ascii_lowercase().as_str(),
+            "true" | "false" | "development" | "production" | "staging" | "local" | "uat" | "sit"
+        )
+        || val_trim.chars().all(|c| c.is_ascii_digit())
+}
+
 pub fn parse_peek_lines(path: &Path, masked: bool) -> Vec<PeekEntry> {
     let Ok(raw) = fs::read_to_string(path) else {
         return vec![PeekEntry {
@@ -337,22 +383,7 @@ pub fn parse_peek_lines(path: &Path, masked: bool) -> Vec<PeekEntry> {
                 };
             }
             if let Some((k, v)) = line.split_once('=') {
-                let val_trim = v.trim();
-                let is_safe_literal = val_trim.is_empty()
-                    || val_trim.starts_with('<')
-                    || matches!(
-                        val_trim.to_ascii_lowercase().as_str(),
-                        "true"
-                            | "false"
-                            | "development"
-                            | "production"
-                            | "staging"
-                            | "local"
-                            | "uat"
-                            | "sit"
-                    )
-                    || val_trim.chars().all(|c| c.is_ascii_digit());
-                let secret = !is_safe_literal;
+                let secret = !is_safe_literal_value(v);
                 let shown = if masked && secret {
                     "••••••••••••".to_string()
                 } else {
@@ -549,7 +580,12 @@ fn parse_env_kv(content: &str) -> BTreeMap<String, String> {
             continue;
         }
         if let Some((k, v)) = trimmed.split_once('=') {
-            let key = k.trim().to_string();
+            let key = k
+                .trim()
+                .strip_prefix("export ")
+                .unwrap_or(k.trim())
+                .trim()
+                .to_string();
             if !key.is_empty() {
                 map.insert(key, v.trim().to_string());
             }
@@ -558,14 +594,182 @@ fn parse_env_kv(content: &str) -> BTreeMap<String, String> {
     map
 }
 
+fn is_diff_delimiter(c: char) -> bool {
+    matches!(
+        c,
+        ':' | '/' | '@' | '.' | '_' | '-' | '=' | '?' | '&' | ',' | ' '
+    )
+}
+
+pub fn split_value_diff(old_val: &str, new_val: &str) -> ValueDiffSpan {
+    if old_val != new_val
+        && old_val.chars().all(|c| c.is_ascii_digit())
+        && new_val.chars().all(|c| c.is_ascii_digit())
+    {
+        return ValueDiffSpan {
+            common_prefix: String::new(),
+            old_diff: old_val.to_string(),
+            new_diff: new_val.to_string(),
+            common_suffix: String::new(),
+            diff_char_pos: 1,
+        };
+    }
+
+    let old_chars: Vec<char> = old_val.chars().collect();
+    let new_chars: Vec<char> = new_val.chars().collect();
+    let mut prefix_len = 0usize;
+    while prefix_len < old_chars.len()
+        && prefix_len < new_chars.len()
+        && old_chars[prefix_len] == new_chars[prefix_len]
+    {
+        prefix_len += 1;
+    }
+    if prefix_len < 3 && !(prefix_len >= 2 && is_diff_delimiter(old_chars[prefix_len - 1])) {
+        prefix_len = 0;
+    }
+
+    let mut suffix_len = 0usize;
+    while prefix_len + suffix_len < old_chars.len()
+        && prefix_len + suffix_len < new_chars.len()
+        && old_chars[old_chars.len() - 1 - suffix_len]
+            == new_chars[new_chars.len() - 1 - suffix_len]
+    {
+        suffix_len += 1;
+    }
+    if suffix_len < 3
+        && !(suffix_len >= 2 && is_diff_delimiter(old_chars[old_chars.len() - suffix_len]))
+    {
+        suffix_len = 0;
+    }
+
+    let old_end = old_chars.len() - suffix_len;
+    let new_end = new_chars.len() - suffix_len;
+
+    ValueDiffSpan {
+        common_prefix: old_chars[..prefix_len].iter().collect(),
+        old_diff: old_chars[prefix_len..old_end].iter().collect(),
+        new_diff: new_chars[prefix_len..new_end].iter().collect(),
+        common_suffix: old_chars[old_end..].iter().collect(),
+        diff_char_pos: prefix_len + 1,
+    }
+}
+
+fn mask_single_diff_value(raw: &str, masked: bool) -> String {
+    if raw.is_empty() {
+        "(empty)".to_string()
+    } else if !masked || is_safe_literal_value(raw) {
+        raw.to_string()
+    } else {
+        format!("•••••••••••• ({} chars)", raw.chars().count())
+    }
+}
+
+pub fn format_diff_entry(d: &DiffLine, masked: bool) -> FormattedDiffRow {
+    let old_raw = d.old_value.as_deref().unwrap_or("");
+    let new_raw = d.new_value.as_deref().unwrap_or("");
+    let old_len = old_raw.chars().count();
+    let new_len = new_raw.chars().count();
+
+    match d.kind {
+        DiffKind::Changed => {
+            let span = split_value_diff(old_raw, new_raw);
+            let mut hint = if span.common_prefix.is_empty() && span.common_suffix.is_empty() {
+                format!("{} -> {} chars", old_len, new_len)
+            } else {
+                format!(
+                    "diff @ char #{} • {} -> {} chars",
+                    span.diff_char_pos, old_len, new_len
+                )
+            };
+
+            if masked && d.is_secret {
+                hint.push_str(" (masked)");
+                FormattedDiffRow {
+                    key: d.key.clone(),
+                    kind: d.kind.clone(),
+                    is_secret: true,
+                    old_prefix: String::new(),
+                    old_diff: mask_single_diff_value(old_raw, true),
+                    old_suffix: String::new(),
+                    new_prefix: String::new(),
+                    new_diff: mask_single_diff_value(new_raw, true),
+                    new_suffix: String::new(),
+                    change_hint: hint,
+                }
+            } else {
+                FormattedDiffRow {
+                    key: d.key.clone(),
+                    kind: d.kind.clone(),
+                    is_secret: d.is_secret,
+                    old_prefix: span.common_prefix.clone(),
+                    old_diff: span.old_diff,
+                    old_suffix: span.common_suffix.clone(),
+                    new_prefix: span.common_prefix,
+                    new_diff: span.new_diff,
+                    new_suffix: span.common_suffix,
+                    change_hint: hint,
+                }
+            }
+        }
+        DiffKind::Added => FormattedDiffRow {
+            key: d.key.clone(),
+            kind: d.kind.clone(),
+            is_secret: d.is_secret,
+            old_prefix: String::new(),
+            old_diff: String::new(),
+            old_suffix: String::new(),
+            new_prefix: String::new(),
+            new_diff: mask_single_diff_value(new_raw, masked && d.is_secret),
+            new_suffix: String::new(),
+            change_hint: format!("new key • {} chars", new_len),
+        },
+        DiffKind::Removed => FormattedDiffRow {
+            key: d.key.clone(),
+            kind: d.kind.clone(),
+            is_secret: d.is_secret,
+            old_prefix: String::new(),
+            old_diff: mask_single_diff_value(old_raw, masked && d.is_secret),
+            old_suffix: String::new(),
+            new_prefix: String::new(),
+            new_diff: String::new(),
+            new_suffix: String::new(),
+            change_hint: format!("only on disk • {} chars", old_len),
+        },
+        DiffKind::Unchanged => {
+            let val = if new_raw.is_empty() {
+                "(empty)".to_string()
+            } else if masked && d.is_secret {
+                "••••••••••••".to_string()
+            } else {
+                new_raw.to_string()
+            };
+            FormattedDiffRow {
+                key: d.key.clone(),
+                kind: d.kind.clone(),
+                is_secret: d.is_secret,
+                old_prefix: String::new(),
+                old_diff: String::new(),
+                old_suffix: String::new(),
+                new_prefix: String::new(),
+                new_diff: val,
+                new_suffix: String::new(),
+                change_hint: String::new(),
+            }
+        }
+    }
+}
+
 pub fn compute_key_diff(incoming_content: &str, existing_content: Option<&str>) -> Vec<DiffLine> {
     let incoming = parse_env_kv(incoming_content);
     let Some(existing_raw) = existing_content else {
         return incoming
-            .keys()
-            .map(|k| DiffLine {
-                key: k.clone(),
+            .into_iter()
+            .map(|(k, v)| DiffLine {
+                key: k,
                 kind: DiffKind::Added,
+                old_value: None,
+                is_secret: !is_safe_literal_value(&v),
+                new_value: Some(v),
             })
             .collect();
     };
@@ -575,18 +779,147 @@ pub fn compute_key_diff(incoming_content: &str, existing_content: Option<&str>) 
     for k in incoming.keys() {
         all_keys.insert(k.clone());
     }
+    for k in existing.keys() {
+        all_keys.insert(k.clone());
+    }
 
-    all_keys
+    let mut rows: Vec<DiffLine> = all_keys
         .into_iter()
-        .map(|k| {
-            let kind = match (incoming.get(&k), existing.get(&k)) {
-                (Some(_), None) => DiffKind::Added,
-                (Some(new_v), Some(old_v)) if new_v != old_v => DiffKind::Changed,
-                _ => DiffKind::Unchanged,
-            };
-            DiffLine { key: k, kind }
+        .filter_map(|k| match (incoming.get(&k), existing.get(&k)) {
+            (Some(new_v), None) => Some(DiffLine {
+                key: k,
+                kind: DiffKind::Added,
+                old_value: None,
+                new_value: Some(new_v.clone()),
+                is_secret: !is_safe_literal_value(new_v),
+            }),
+            (None, Some(old_v)) => Some(DiffLine {
+                key: k,
+                kind: DiffKind::Removed,
+                old_value: Some(old_v.clone()),
+                new_value: None,
+                is_secret: !is_safe_literal_value(old_v),
+            }),
+            (Some(new_v), Some(old_v)) if new_v != old_v => Some(DiffLine {
+                key: k,
+                kind: DiffKind::Changed,
+                old_value: Some(old_v.clone()),
+                new_value: Some(new_v.clone()),
+                is_secret: !(is_safe_literal_value(old_v) && is_safe_literal_value(new_v)),
+            }),
+            (Some(new_v), Some(_)) => Some(DiffLine {
+                key: k,
+                kind: DiffKind::Unchanged,
+                old_value: Some(new_v.clone()),
+                new_value: Some(new_v.clone()),
+                is_secret: !is_safe_literal_value(new_v),
+            }),
+            (None, None) => None,
         })
-        .collect()
+        .collect();
+
+    rows.sort_by_key(|d| {
+        let rank = match d.kind {
+            DiffKind::Changed => 0u8,
+            DiffKind::Added => 1,
+            DiffKind::Removed => 2,
+            DiffKind::Unchanged => 3,
+        };
+        (rank, d.key.to_ascii_lowercase())
+    });
+    rows
+}
+
+fn metadata_stamp(path: &Path) -> (bool, u64, u128) {
+    match fs::metadata(path) {
+        Ok(m) => {
+            let mtime = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            (true, m.len(), mtime)
+        }
+        Err(_) => (false, 0, 0),
+    }
+}
+
+pub fn compute_pack_tree_fingerprint(
+    root_dir: &Path,
+    exclude_example: bool,
+) -> Result<Vec<(String, u64, u128)>, String> {
+    if !root_dir.is_dir() {
+        return Err(format!(
+            "Source directory not found: {}",
+            root_dir.display()
+        ));
+    }
+
+    let mut stamps = Vec::new();
+    let walker = WalkDir::new(root_dir)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !is_excluded_dir(e));
+
+    for item in walker.flatten() {
+        if !item.file_type().is_file() {
+            continue;
+        }
+        let file_name = item.file_name().to_string_lossy();
+        if !is_env_file(&file_name, exclude_example) {
+            continue;
+        }
+        let Ok(rel) = item.path().strip_prefix(root_dir) else {
+            continue;
+        };
+        let rel_posix = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        let (size, mtime) = item
+            .metadata()
+            .ok()
+            .map(|m| {
+                let ns = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                (m.len(), ns)
+            })
+            .unwrap_or((0, 0));
+        stamps.push((rel_posix, size, mtime));
+    }
+
+    stamps.sort_by_key(|a| a.0.to_lowercase());
+    Ok(stamps)
+}
+
+pub type RestoreFingerprint = ((bool, u64, u128), Vec<(bool, u64, u128)>);
+
+pub fn compute_restore_fingerprint(
+    zip_path: &Path,
+    target_dir: Option<&Path>,
+    rel_paths: &[String],
+) -> RestoreFingerprint {
+    let zip_stamp = metadata_stamp(zip_path);
+    let target_stamps = match target_dir {
+        Some(base) => rel_paths
+            .iter()
+            .map(|rel| {
+                let mut p = base.to_path_buf();
+                for seg in rel.split('/') {
+                    p.push(seg);
+                }
+                metadata_stamp(&p)
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    (zip_stamp, target_stamps)
 }
 
 pub fn inspect_zip_for_restore(
@@ -865,6 +1198,77 @@ mod tests {
         assert_eq!(find_matching_key(&keys, "stripe"), Some("STRIPE_SECRET"));
         // Values must NEVER match safe key search
         assert_eq!(find_matching_key(&keys, "super_hidden"), None);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_value_diff_span_and_masked_formatting() {
+        let span = split_value_diff(
+            "postgres://localhost:5432/app_dev",
+            "postgres://prod.internal:5432/app_prod",
+        );
+        assert_eq!(span.common_prefix, "postgres://");
+        assert_eq!(span.old_diff, "localhost:5432/app_dev");
+        assert_eq!(span.new_diff, "prod.internal:5432/app_prod");
+        assert_eq!(span.diff_char_pos, 12);
+
+        let thai_span = split_value_diff("สวัสดี_dev", "สวัสดี_prod");
+        assert_eq!(thai_span.common_prefix, "สวัสดี_");
+        assert_eq!(thai_span.old_diff, "dev");
+        assert_eq!(thai_span.new_diff, "prod");
+
+        let diff_lines = compute_key_diff(
+            "PORT=8080\nSECRET=new_secret_1234\nNEW_KEY=true\n",
+            Some("PORT=3000\nSECRET=old_sec\nLEGACY_VAR=abc\n"),
+        );
+        assert_eq!(diff_lines[0].kind, DiffKind::Changed);
+        assert!(diff_lines
+            .iter()
+            .any(|d| d.key == "LEGACY_VAR" && d.kind == DiffKind::Removed));
+
+        let secret_line = diff_lines.iter().find(|d| d.key == "SECRET").unwrap();
+        let masked_row = format_diff_entry(secret_line, true);
+        assert!(!masked_row.old_diff.contains("old_sec"));
+        assert!(!masked_row.new_diff.contains("new_secret_1234"));
+        assert!(masked_row.change_hint.contains("masked"));
+
+        let visible_row = format_diff_entry(secret_line, false);
+        assert_eq!(visible_row.old_prefix, "");
+        assert!(visible_row.new_diff.contains("new_secret_1234"));
+
+        let port_line = diff_lines.iter().find(|d| d.key == "PORT").unwrap();
+        let port_masked = format_diff_entry(port_line, true);
+        // Safe numeric literal stays readable even while masked is active
+        assert_eq!(port_masked.old_diff, "3000");
+        assert_eq!(port_masked.new_diff, "8080");
+
+        let bool_span = split_value_diff("false", "true");
+        assert_eq!(bool_span.common_prefix, "");
+        assert_eq!(bool_span.common_suffix, "");
+        assert_eq!(bool_span.old_diff, "false");
+        assert_eq!(bool_span.new_diff, "true");
+    }
+
+    #[test]
+    fn test_fingerprints_detect_realtime_file_changes() {
+        let root = temp_dir("realtime_fp");
+        let env_path = root.join(".env");
+        fs::write(&env_path, "A=1\n").unwrap();
+
+        let fp1 = compute_pack_tree_fingerprint(&root, false).unwrap();
+        assert_eq!(fp1.len(), 1);
+
+        // Delete file -> fingerprint shrinks
+        fs::remove_file(&env_path).unwrap();
+        let fp2 = compute_pack_tree_fingerprint(&root, false).unwrap();
+        assert!(fp2.is_empty());
+
+        // Restore file -> fingerprint reflects recreated file
+        fs::write(&env_path, "A=222\n").unwrap();
+        let fp3 = compute_pack_tree_fingerprint(&root, false).unwrap();
+        assert_eq!(fp3.len(), 1);
+        assert_ne!(fp1, fp3);
 
         let _ = fs::remove_dir_all(&root);
     }
