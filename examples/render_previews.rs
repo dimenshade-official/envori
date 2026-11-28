@@ -22,6 +22,10 @@ fn save_snapshot(ui: &AppWindow, out_dir: &Path, name: &str) {
 fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<String>) {
     let entries = scan_env_files(dir, false).expect("scan_env_files failed");
     let (env_specs, repo_specs) = build_pack_filter_chips(&entries, false);
+    let total_env = env_specs.first().map(|c| c.count).unwrap_or(0);
+    let total_repos = repo_specs.len().saturating_sub(1);
+    ui.set_env_dropdown_label(format!("Env: All ({})", total_env).into());
+    ui.set_repo_dropdown_label(format!("Repo: All ({})", total_repos).into());
     ui.set_pack_env_chips(ModelRc::new(VecModel::from(
         env_specs
             .into_iter()
@@ -33,17 +37,17 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
             })
             .collect::<Vec<_>>(),
     )));
-    ui.set_pack_repo_chips(ModelRc::new(VecModel::from(
-        repo_specs
-            .into_iter()
-            .map(|c| FilterChipItem {
-                active: c.id == "all",
-                id: c.id.into(),
-                label: c.label.into(),
-                count: c.count as i32,
-            })
-            .collect::<Vec<_>>(),
-    )));
+    let repo_items: Vec<FilterChipItem> = repo_specs
+        .into_iter()
+        .map(|c| FilterChipItem {
+            active: c.id == "all",
+            id: c.id.into(),
+            label: c.label.into(),
+            count: c.count as i32,
+        })
+        .collect();
+    ui.set_pack_repo_chips(ModelRc::new(VecModel::from(repo_items.clone())));
+    ui.set_pack_repo_dropdown_items(ModelRc::new(VecModel::from(repo_items)));
 
     let total_size: u64 = entries.iter().map(|e| e.size_bytes).sum();
     let items: Vec<PackItem> = entries
@@ -213,6 +217,12 @@ fn main() -> Result<(), slint::PlatformError> {
 
         ui.set_active_screen(1);
         save_snapshot(&ui, &out_dir, "03_pack_dark");
+
+        ui.set_open_pack_dropdown(1);
+        save_snapshot(&ui, &out_dir, "08_pack_env_dropdown_dark");
+        ui.set_open_pack_dropdown(2);
+        save_snapshot(&ui, &out_dir, "09_pack_repo_dropdown_dark");
+        ui.set_open_pack_dropdown(0);
 
         // 4. Success / Created Dark
         ui.set_status_message("".into());

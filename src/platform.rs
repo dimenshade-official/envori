@@ -233,6 +233,114 @@ pub fn open_in_explorer(path: &Path) -> Result<String, String> {
     }
 }
 
+pub fn xml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+pub fn encode_utf16le_base64(text: &str) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = Vec::with_capacity(text.len() * 2);
+    for unit in text.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = if chunk.len() > 1 { chunk[1] } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[(((b1 & 0x0F) << 2) | (b2 >> 6)) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(b2 & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+pub fn build_windows_toast_script(title: &str, body: &str) -> String {
+    let x_title = xml_escape(title);
+    let x_body = xml_escape(body);
+    let ps_title = title.replace('\'', "''");
+    let ps_body = body.replace('\'', "''");
+    format!(
+        "$appId = 'Envori.Desktop'\n\
+         $regPath = 'HKCU:\\SOFTWARE\\Classes\\AppUserModelId\\Envori.Desktop'\n\
+         if (-not (Test-Path $regPath)) {{ New-Item -Path $regPath -Force | Out-Null }}\n\
+         Set-ItemProperty -Path $regPath -Name 'DisplayName' -Value 'Envori'\n\
+         try {{\n\
+           [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null\n\
+           [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null\n\
+           $x = New-Object Windows.Data.Xml.Dom.XmlDocument\n\
+           $x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>{x_title}</text><text>{x_body}</text></binding></visual></toast>')\n\
+           $t = [Windows.UI.Notifications.ToastNotification]::new($x)\n\
+           [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($t)\n\
+         }} catch {{\n\
+           try {{\n\
+             Add-Type -AssemblyName System.Windows.Forms\n\
+             $n = New-Object System.Windows.Forms.NotifyIcon\n\
+             $n.Icon = [System.Drawing.SystemIcons]::Information\n\
+             $n.BalloonTipTitle = '{ps_title}'\n\
+             $n.BalloonTipText = '{ps_body}'\n\
+             $n.Visible = $true\n\
+             $n.ShowBalloonTip(4000)\n\
+             Start-Sleep -Milliseconds 4200\n\
+             $n.Dispose()\n\
+           }} catch {{}}\n\
+         }}"
+    )
+}
+
+pub fn send_os_notification(title: &str, body: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = build_windows_toast_script(title, body);
+        let encoded = encode_utf16le_base64(&script);
+        std::thread::spawn(move || {
+            let _ = Command::new("powershell.exe")
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-EncodedCommand",
+                    &encoded,
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output();
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let title_owned = title.to_string();
+        let body_owned = body.to_string();
+        std::thread::spawn(move || {
+            let _ = std::process::Command::new("notify-send")
+                .args(["-a", "Envori", &title_owned, &body_owned])
+                .output();
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,5 +428,14 @@ mod tests {
             );
         }
         let _ = std::fs::remove_file(&temp_file);
+    }
+
+    #[test]
+    fn test_toast_script_escaping_and_base64() {
+        assert_eq!(xml_escape("A & <B>'\"C"), "A &amp; &lt;B&gt;&apos;&quot;C");
+        assert_eq!(encode_utf16le_base64("OK"), "TwBLAA==");
+        let script = build_windows_toast_script("Envori", "Saved <test> & 'งาน'.zip");
+        assert!(script.contains("&lt;test&gt; &amp; &apos;งาน&apos;.zip"));
+        assert!(script.contains("Saved <test> & ''งาน''.zip"));
     }
 }

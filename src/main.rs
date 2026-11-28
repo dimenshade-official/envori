@@ -1,17 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use envori::core::{
-    build_pack_filter_chips, build_tree_lines, format_bytes, inspect_zip_for_restore,
-    pack_env_files, parse_peek_lines, restore_env_files, scan_env_files, DiffKind, EnvEntry,
-    FilterChipSpec, RestoreEntry,
+    build_pack_filter_chips, build_tree_lines, format_bytes, format_env_tag_label,
+    inspect_zip_for_restore, pack_env_files, parse_peek_lines, restore_env_files, scan_env_files,
+    DiffKind, EnvEntry, FilterChipSpec, RestoreEntry,
 };
 use envori::platform::{
     clean_display_path, clean_parent_dir, copy_file_to_clipboard, copy_text_to_clipboard,
-    open_in_explorer,
+    open_in_explorer, send_os_notification,
 };
 use envori::{AppWindow, DiffItem, FilterChipItem, PackItem, PeekLineItem, RestoreItem, Theme};
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
-use slint::{ComponentHandle, Global, ModelRc, VecModel};
+use slint::{ComponentHandle, Global, Model, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -82,6 +82,8 @@ fn load_folder_into_pack(ui: &AppWindow, state: &mut AppState, folder: PathBuf) 
             ui.set_source_dir_text(clean_display_path(&folder).into());
             ui.set_output_zip_name(format!("{}-envs", proj_name).into());
             ui.set_search_query("".into());
+            ui.set_repo_dropdown_search("".into());
+            ui.set_open_pack_dropdown(0);
             ui.set_active_env_filter("all".into());
             ui.set_active_repo_filter("all".into());
             ui.set_selected_pack_index(0);
@@ -196,6 +198,27 @@ fn set_restore_target_folder(ui: &AppWindow, state: &mut AppState, target: PathB
     }
 }
 
+fn refresh_repo_dropdown_list(ui: &AppWindow) {
+    let query = ui
+        .get_repo_dropdown_search()
+        .to_string()
+        .trim()
+        .to_ascii_lowercase();
+    let all_chips = ui.get_pack_repo_chips();
+    let mut filtered = Vec::new();
+    for i in 0..all_chips.row_count() {
+        if let Some(chip) = all_chips.row_data(i) {
+            if query.is_empty()
+                || chip.id == "all"
+                || chip.label.to_string().to_ascii_lowercase().contains(&query)
+            {
+                filtered.push(chip);
+            }
+        }
+    }
+    ui.set_pack_repo_dropdown_items(ModelRc::new(VecModel::from(filtered)));
+}
+
 fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
     let query = ui.get_search_query().to_string().to_ascii_lowercase();
     let hide_example = ui.get_hide_example();
@@ -212,8 +235,33 @@ fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
         ui.set_active_repo_filter("all".into());
     }
 
+    let env_count = env_specs
+        .iter()
+        .find(|c| c.id == active_env)
+        .map(|c| c.count)
+        .unwrap_or(0);
+    let env_label = if active_env == "all" {
+        format!("Env: All ({})", env_count)
+    } else {
+        format!("Env: {} ({})", format_env_tag_label(&active_env), env_count)
+    };
+    ui.set_env_dropdown_label(env_label.into());
+
+    let repo_label = if active_repo == "all" {
+        format!("Repo: All ({})", repo_specs.len().saturating_sub(1))
+    } else {
+        let rc = repo_specs
+            .iter()
+            .find(|c| c.id == active_repo)
+            .map(|c| c.count)
+            .unwrap_or(0);
+        format!("Repo: {} ({})", active_repo, rc)
+    };
+    ui.set_repo_dropdown_label(repo_label.into());
+
     ui.set_pack_env_chips(specs_to_chips(&env_specs, &active_env));
     ui.set_pack_repo_chips(specs_to_chips(&repo_specs, &active_repo));
+    refresh_repo_dropdown_list(ui);
 
     state.visible_indices.clear();
     let mut items = Vec::new();
@@ -521,10 +569,20 @@ fn main() -> Result<(), slint::PlatformError> {
 
     {
         let ui_weak = ui.as_weak();
+        ui.on_repo_dropdown_search_changed(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            refresh_repo_dropdown_list(&ui);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
         let state = Rc::clone(&state);
         ui.on_reset_pack_filters(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             ui.set_search_query("".into());
+            ui.set_repo_dropdown_search("".into());
+            ui.set_open_pack_dropdown(0);
             ui.set_hide_example(false);
             ui.set_active_env_filter("all".into());
             ui.set_active_repo_filter("all".into());
@@ -656,6 +714,15 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_last_tree_preview(tree.into());
                     ui.set_active_screen(2);
                     set_status(&ui, format!("Saved {}", clean_zip), false);
+                    if ui.get_os_notifications_enabled() {
+                        send_os_notification(
+                            "Envori — Package Ready",
+                            &format!(
+                                "Packed {} .env file(s) into {}",
+                                manifest.total_files, file_name
+                            ),
+                        );
+                    }
                 }
                 Err(err) => set_status(&ui, err, true),
             }
@@ -689,7 +756,17 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return };
             let raw = text.to_string();
             match copy_text_to_clipboard(&raw) {
-                Ok(()) => set_status(&ui, format!("Copied: {}", raw), false),
+                Ok(()) => {
+                    let banner = if raw.contains('\n') {
+                        format!(
+                            "Copied directory tree ({} lines) to clipboard!",
+                            raw.lines().count()
+                        )
+                    } else {
+                        format!("Copied: {}", raw)
+                    };
+                    set_status(&ui, banner, false);
+                }
                 Err(err) => set_status(&ui, err, true),
             }
         });
@@ -884,6 +961,12 @@ fn main() -> Result<(), slint::PlatformError> {
                         format!("Restored {} .env file(s) into {}", count, display),
                         false,
                     );
+                    if ui.get_os_notifications_enabled() {
+                        send_os_notification(
+                            "Envori — Restore Complete",
+                            &format!("Restored {} .env file(s) into {}", count, display),
+                        );
+                    }
                 }
                 Err(err) => set_status(&ui, err, true),
             }

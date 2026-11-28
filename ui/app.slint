@@ -1,8 +1,11 @@
-import "./fonts/segoeui.ttf";
-import "./fonts/segoeuib.ttf";
-import "./fonts/CascadiaMono.ttf";
+import "./fonts/Kanit-Regular.ttf";
+import "./fonts/Kanit-SemiBold.ttf";
+import "./fonts/Kanit-Bold.ttf";
+import "./fonts/NotoSansThai-Regular.ttf";
+import "./fonts/JetBrainsMono-Regular.ttf";
+import "./fonts/JetBrainsMono-SemiBold.ttf";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, VecIcon, EnvButton, IconOnlyButton, FilterChip, EnvCheck, EnvSwitch, EnvInput, SegmentedTabs } from "components.slint";
+import { Theme, VecIcon, EnvButton, EnvDropdownTrigger, IconOnlyButton, EnvCheck, EnvSwitch, EnvInput, SegmentedTabs } from "components.slint";
 
 export { Theme }
 
@@ -47,7 +50,7 @@ export struct DiffItem {
 export component AppWindow inherits Window {
     title: "Envori";
     icon: @image-url("envori-logo.svg");
-    default-font-family: "Segoe UI";
+    default-font-family: "Kanit";
     preferred-width: 1040px;
     preferred-height: 700px;
     min-width: 720px;
@@ -57,6 +60,7 @@ export component AppWindow inherits Window {
     // 0 = Home, 1 = Pack, 2 = Success, 3 = Restore, 4 = Settings
     in-out property <int> active-screen: 0;
     in-out property <int> theme-mode: 0; // 0 = System, 1 = Light, 2 = Dark
+    in-out property <bool> os-notifications-enabled: true;
     in-out property <bool> is-dragging-over: false;
 
     // Pack state
@@ -67,8 +71,13 @@ export component AppWindow inherits Window {
     in-out property <bool> mask-secrets: true;
     in-out property <string> active-env-filter: "all";
     in-out property <string> active-repo-filter: "all";
+    in-out property <string> env-dropdown-label: "Env: All";
+    in-out property <string> repo-dropdown-label: "Repo: All";
+    in-out property <int> open-pack-dropdown: 0; // 0=closed, 1=env, 2=repo
+    in-out property <string> repo-dropdown-search: "";
     in-out property <[FilterChipItem]> pack-env-chips: [];
     in-out property <[FilterChipItem]> pack-repo-chips: [];
+    in-out property <[FilterChipItem]> pack-repo-dropdown-items: [];
     in-out property <[PackItem]> pack-items: [];
     in-out property <int> selected-pack-index: -1;
     in-out property <string> peek-filename: "";
@@ -116,6 +125,7 @@ export component AppWindow inherits Window {
     callback filter-changed();
     callback select-env-filter(string);
     callback select-repo-filter(string);
+    callback repo-dropdown-search-changed();
     callback reset-pack-filters();
     callback toggle-mask();
     callback run-pack();
@@ -315,191 +325,136 @@ export component AppWindow inherits Window {
             }
 
             // --- SCREEN 1: PACK VIEW ---
-            if root.active-screen == 1 : VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-
-                // Source Strip (with Copy Path & Open Explorer)
-                Rectangle {
-                    height: 46px;
-                    border-radius: 12px;
-                    background: Theme.accent-soft;
-                    border-width: 1.5px;
-                    border-color: root.is-dragging-over ? Theme.success : Theme.accent-border;
-
-                    HorizontalLayout {
-                        padding-left: 12px;
-                        padding-right: 8px;
-                        spacing: 8px;
-                        VerticalLayout {
-                            alignment: center;
-                            VecIcon {
-                                commands: root.ic-folder;
-                                icon-color: Theme.accent;
-                                width: 16px;
-                                height: 16px;
-                            }
-                        }
-                        Text {
-                            text: root.source-dir-text;
-                            color: Theme.text;
-                            font-family: "Cascadia Mono";
-                            font-size: 12px;
-                            vertical-alignment: center;
-                            horizontal-alignment: left;
-                            horizontal-stretch: 1;
-                            min-width: 0px;
-                            preferred-width: 0px;
-                            overflow: elide;
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            EnvButton {
-                                label: "Copy Path";
-                                icon-commands: root.ic-copy;
-                                compact: true;
-                                clicked => { root.copy-text-path(root.source-dir-text); }
-                            }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            EnvButton {
-                                label: "Explorer";
-                                icon-commands: root.ic-external;
-                                compact: true;
-                                clicked => { root.show-in-explorer(root.source-dir-text); }
-                            }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            EnvButton {
-                                label: "Switch...";
-                                active: true;
-                                compact: true;
-                                clicked => { root.choose-folder(); }
-                            }
-                        }
-                    }
-                }
-
-                // Search & Hide Example Bar
-                HorizontalLayout {
+            if root.active-screen == 1 : pack-screen-box := Rectangle {
+                VerticalLayout {
+                    padding: 16px;
                     spacing: 10px;
-                    EnvInput {
-                        horizontal-stretch: 1;
-                        icon-commands: root.ic-search;
-                        placeholder: "Search .env paths or repo...";
-                        text <=> root.search-query;
-                        monospace: true;
-                        edited => { root.filter-changed(); }
-                    }
+
+                    // Source Strip (with Copy Path & Open Explorer)
                     Rectangle {
-                        height: 38px;
-                        horizontal-stretch: 0;
-                        border-radius: 10px;
-                        background: root.hide-example ? Theme.accent-soft : Theme.surface;
-                        border-width: root.hide-example ? 1.5px : 1px;
-                        border-color: root.hide-example ? Theme.accent-border : Theme.border;
+                        height: 46px;
+                        border-radius: 12px;
+                        background: Theme.accent-soft;
+                        border-width: 1.5px;
+                        border-color: root.is-dragging-over ? Theme.success : Theme.accent-border;
+
                         HorizontalLayout {
                             padding-left: 12px;
-                            padding-right: 12px;
+                            padding-right: 8px;
+                            spacing: 8px;
                             VerticalLayout {
                                 alignment: center;
-                                EnvCheck {
-                                    checked: root.hide-example;
-                                    label: "Hide .example";
-                                    toggled => {
-                                        root.hide-example = !root.hide-example;
-                                        root.filter-changed();
+                                VecIcon {
+                                    commands: root.ic-folder;
+                                    icon-color: Theme.accent;
+                                    width: 16px;
+                                    height: 16px;
+                                }
+                            }
+                            Text {
+                                text: root.source-dir-text;
+                                color: Theme.text;
+                                font-family: "JetBrains Mono";
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-alignment: left;
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                preferred-width: 0px;
+                                overflow: elide;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                EnvButton {
+                                    label: "Copy Path";
+                                    icon-commands: root.ic-copy;
+                                    compact: true;
+                                    clicked => { root.copy-text-path(root.source-dir-text); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                EnvButton {
+                                    label: "Explorer";
+                                    icon-commands: root.ic-external;
+                                    compact: true;
+                                    clicked => { root.show-in-explorer(root.source-dir-text); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                EnvButton {
+                                    label: "Switch...";
+                                    active: true;
+                                    compact: true;
+                                    clicked => { root.choose-folder(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Search + Env & Repo Dropdown Filter Bar
+                    HorizontalLayout {
+                        spacing: 8px;
+                        EnvInput {
+                            horizontal-stretch: 1;
+                            icon-commands: root.ic-search;
+                            placeholder: "Search .env paths or repo...";
+                            text <=> root.search-query;
+                            monospace: true;
+                            edited => { root.filter-changed(); }
+                        }
+                        env-dd-btn := EnvDropdownTrigger {
+                            label: root.env-dropdown-label;
+                            icon-commands: root.ic-filter;
+                            active: root.active-env-filter != "all";
+                            open: root.open-pack-dropdown == 1;
+                            clicked => {
+                                root.open-pack-dropdown = root.open-pack-dropdown == 1 ? 0 : 1;
+                            }
+                        }
+                        repo-dd-btn := EnvDropdownTrigger {
+                            label: root.repo-dropdown-label;
+                            icon-commands: root.ic-folder;
+                            active: root.active-repo-filter != "all";
+                            open: root.open-pack-dropdown == 2;
+                            clicked => {
+                                root.open-pack-dropdown = root.open-pack-dropdown == 2 ? 0 : 2;
+                            }
+                        }
+                        Rectangle {
+                            height: 38px;
+                            horizontal-stretch: 0;
+                            border-radius: 10px;
+                            background: root.hide-example ? Theme.accent-soft : Theme.surface;
+                            border-width: root.hide-example ? 1.5px : 1px;
+                            border-color: root.hide-example ? Theme.accent-border : Theme.border;
+                            HorizontalLayout {
+                                padding-left: 11px;
+                                padding-right: 11px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    EnvCheck {
+                                        checked: root.hide-example;
+                                        label: "Hide .example";
+                                        toggled => {
+                                            root.hide-example = !root.hide-example;
+                                            root.filter-changed();
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    if (root.search-query != "" || root.hide-example || root.active-env-filter != "all" || root.active-repo-filter != "all") : VerticalLayout {
-                        alignment: center;
-                        EnvButton {
-                            label: "Reset Filters";
-                            active: true;
-                            compact: true;
-                            clicked => { root.reset-pack-filters(); }
-                        }
-                    }
-                }
-
-                // Dynamic .env Variant & Repo Filter Strips
-                if root.pack-env-chips.length > 0 : HorizontalLayout {
-                    spacing: 8px;
-                    height: 32px;
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 0;
-                        HorizontalLayout {
-                            spacing: 4px;
-                            VerticalLayout {
-                                alignment: center;
-                                VecIcon { commands: root.ic-filter; icon-color: Theme.accent; width: 13px; height: 13px; }
-                            }
-                            Text {
-                                text: "Env:";
-                                color: Theme.text-dim;
-                                font-size: 11px;
-                                font-weight: 600;
-                                vertical-alignment: center;
+                        if (root.search-query != "" || root.hide-example || root.active-env-filter != "all" || root.active-repo-filter != "all") : VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Reset";
+                                active: true;
+                                compact: true;
+                                clicked => { root.open-pack-dropdown = 0; root.reset-pack-filters(); }
                             }
                         }
                     }
-                    ScrollView {
-                        horizontal-stretch: 1;
-                        height: 32px;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-                            for chip in root.pack-env-chips : VerticalLayout {
-                                alignment: center;
-                                FilterChip {
-                                    label: chip.label;
-                                    count: chip.count;
-                                    selected: chip.active;
-                                    clicked => { root.select-env-filter(chip.id); }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if root.pack-repo-chips.length > 2 : HorizontalLayout {
-                    spacing: 8px;
-                    height: 32px;
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 0;
-                        Text {
-                            text: "Repo:";
-                            color: Theme.text-dim;
-                            font-size: 11px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                    }
-                    ScrollView {
-                        horizontal-stretch: 1;
-                        height: 32px;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-                            for rchip in root.pack-repo-chips : VerticalLayout {
-                                alignment: center;
-                                FilterChip {
-                                    label: rchip.label;
-                                    count: rchip.count;
-                                    selected: rchip.active;
-                                    clicked => { root.select-repo-filter(rchip.id); }
-                                }
-                            }
-                        }
-                    }
-                }
 
                 // Split Pane
                 HorizontalLayout {
@@ -602,7 +557,7 @@ export component AppWindow inherits Window {
                                             Text {
                                                 text: item.relative-path;
                                                 color: Theme.text;
-                                                font-family: "Cascadia Mono";
+                                                font-family: "JetBrains Mono";
                                                 font-size: 12px;
                                                 vertical-alignment: center;
                                                 horizontal-alignment: left;
@@ -630,7 +585,7 @@ export component AppWindow inherits Window {
                                             Text {
                                                 text: item.size-label;
                                                 color: Theme.text-dim;
-                                                font-family: "Cascadia Mono";
+                                                font-family: "JetBrains Mono";
                                                 font-size: 11px;
                                                 vertical-alignment: center;
                                                 horizontal-stretch: 0;
@@ -665,7 +620,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: root.peek-filename;
                                         color: Theme.text;
-                                        font-family: "Cascadia Mono";
+                                        font-family: "JetBrains Mono";
                                         font-size: 12px;
                                         font-weight: 600;
                                         min-width: 0px;
@@ -699,7 +654,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: root.peek-dir-path;
                                         color: Theme.text-dim;
-                                        font-family: "Cascadia Mono";
+                                        font-family: "JetBrains Mono";
                                         font-size: 10px;
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
@@ -750,7 +705,7 @@ export component AppWindow inherits Window {
                                         if root.peek-lines.length == 0 : Text {
                                             text: root.peek-filename == "" ? "Select a .env file to preview variables" : "Empty file (0 B) — no variables defined";
                                             color: Theme.text-dim;
-                                            font-family: "Cascadia Mono";
+                                            font-family: "JetBrains Mono";
                                             font-size: 12px;
                                             wrap: word-wrap;
                                         }
@@ -760,7 +715,7 @@ export component AppWindow inherits Window {
                                             if line.is-comment : Text {
                                                 text: line.value;
                                                 color: Theme.text-dim;
-                                                font-family: "Cascadia Mono";
+                                                font-family: "JetBrains Mono";
                                                 font-size: 12px;
                                                 overflow: elide;
                                             }
@@ -769,7 +724,7 @@ export component AppWindow inherits Window {
                                                 Text {
                                                     text: line.key;
                                                     color: Theme.accent;
-                                                    font-family: "Cascadia Mono";
+                                                    font-family: "JetBrains Mono";
                                                     font-size: 12px;
                                                     font-weight: 600;
                                                     horizontal-stretch: 0;
@@ -777,14 +732,14 @@ export component AppWindow inherits Window {
                                                 Text {
                                                     text: "=";
                                                     color: Theme.text-dim;
-                                                    font-family: "Cascadia Mono";
+                                                    font-family: "JetBrains Mono";
                                                     font-size: 12px;
                                                     horizontal-stretch: 0;
                                                 }
                                                 Text {
                                                     text: line.value;
                                                     color: (root.mask-secrets && line.is-secret) ? Theme.text-dim : Theme.success;
-                                                    font-family: "Cascadia Mono";
+                                                    font-family: "JetBrains Mono";
                                                     font-size: 12px;
                                                     horizontal-stretch: 1;
                                                     overflow: elide;
@@ -829,6 +784,198 @@ export component AppWindow inherits Window {
                         icon-commands: root.ic-download;
                         primary: true;
                         clicked => { root.run-pack(); }
+                    }
+                }
+                }
+
+                // Floating Dropdown Menu Overlay (renders on top of Split Pane)
+                if root.open-pack-dropdown != 0 : TouchArea {
+                    clicked => { root.open-pack-dropdown = 0; }
+                }
+
+                if root.open-pack-dropdown == 1 : Rectangle {
+                    width: 248px;
+                    height: min(312px, 42px + root.pack-env-chips.length * 36px + 18px);
+                    y: 114px;
+                    x: min(max(env-dd-btn.absolute-position.x - pack-screen-box.absolute-position.x, 16px), pack-screen-box.width - self.width - 16px);
+                    border-radius: 12px;
+                    background: Theme.card;
+                    border-width: 1.5px;
+                    border-color: Theme.border-strong;
+                    drop-shadow-color: Theme.shadow;
+                    drop-shadow-blur: 20px;
+                    drop-shadow-offset-y: 6px;
+
+                    TouchArea {}
+
+                    VerticalLayout {
+                        Rectangle {
+                            height: 36px;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                Text {
+                                    text: "Filter by Environment Variant";
+                                    color: Theme.text-dim;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 2px;
+                                alignment: start;
+                                for item in root.pack-env-chips : Rectangle {
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: item.active ? Theme.accent-soft : (ev-ta.has-hover ? Theme.hover : transparent);
+                                    ev-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.select-env-filter(item.id);
+                                            root.open-pack-dropdown = 0;
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        spacing: 8px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            width: 14px;
+                                            if item.active : VecIcon { commands: root.ic-check; icon-color: Theme.accent; width: 13px; height: 13px; }
+                                        }
+                                        Text {
+                                            text: item.label;
+                                            color: item.active ? Theme.accent : Theme.text;
+                                            font-family: "JetBrains Mono";
+                                            font-size: 12px;
+                                            font-weight: item.active ? 700 : 500;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                            min-width: 0px;
+                                            preferred-width: 0px;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: "" + item.count;
+                                            color: item.active ? Theme.accent : Theme.text-dim;
+                                            font-family: "JetBrains Mono";
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 0;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.open-pack-dropdown == 2 : Rectangle {
+                    width: 290px;
+                    height: min(360px, 42px + (root.pack-repo-chips.length > 5 ? 48px : 0px) + max(root.pack-repo-dropdown-items.length, 1) * 36px + 18px);
+                    y: 114px;
+                    x: min(max(repo-dd-btn.absolute-position.x - pack-screen-box.absolute-position.x, 16px), pack-screen-box.width - self.width - 16px);
+                    border-radius: 12px;
+                    background: Theme.card;
+                    border-width: 1.5px;
+                    border-color: Theme.border-strong;
+                    drop-shadow-color: Theme.shadow;
+                    drop-shadow-blur: 20px;
+                    drop-shadow-offset-y: 6px;
+
+                    TouchArea {}
+
+                    VerticalLayout {
+                        Rectangle {
+                            height: 36px;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                Text {
+                                    text: "Filter by Repository / Folder";
+                                    color: Theme.text-dim;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        if root.pack-repo-chips.length > 5 : VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-bottom: 6px;
+                            EnvInput {
+                                icon-commands: root.ic-search;
+                                placeholder: "Find repository...";
+                                text <=> root.repo-dropdown-search;
+                                monospace: true;
+                                edited => { root.repo-dropdown-search-changed(); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 2px;
+                                alignment: start;
+                                if root.pack-repo-dropdown-items.length == 0 : Text {
+                                    text: "No matching repository";
+                                    color: Theme.text-dim;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                }
+                                for item in root.pack-repo-dropdown-items : Rectangle {
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: item.active ? Theme.accent-soft : (rp-ta.has-hover ? Theme.hover : transparent);
+                                    rp-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.select-repo-filter(item.id);
+                                            root.open-pack-dropdown = 0;
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        spacing: 8px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            width: 14px;
+                                            if item.active : VecIcon { commands: root.ic-check; icon-color: Theme.accent; width: 13px; height: 13px; }
+                                        }
+                                        Text {
+                                            text: item.label;
+                                            color: item.active ? Theme.accent : Theme.text;
+                                            font-family: "JetBrains Mono";
+                                            font-size: 12px;
+                                            font-weight: item.active ? 700 : 500;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 1;
+                                            min-width: 0px;
+                                            preferred-width: 0px;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: "" + item.count;
+                                            color: item.active ? Theme.accent : Theme.text-dim;
+                                            font-family: "JetBrains Mono";
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                            horizontal-stretch: 0;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -878,7 +1025,7 @@ export component AppWindow inherits Window {
                                         alignment: center;
                                         spacing: 2px;
                                         Text { text: "Ready to Share"; color: Theme.text; font-size: 16px; font-weight: 700; }
-                                        Text { text: root.last-zip-summary; color: Theme.text-muted; font-family: "Cascadia Mono"; font-size: 12px; }
+                                        Text { text: root.last-zip-summary; color: Theme.text-muted; font-family: "JetBrains Mono"; font-size: 12px; }
                                     }
                                 }
                                 VerticalLayout {
@@ -910,7 +1057,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: root.last-zip-path;
                                         color: Theme.text;
-                                        font-family: "Cascadia Mono";
+                                        font-family: "JetBrains Mono";
                                         font-size: 11px;
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
@@ -920,19 +1067,49 @@ export component AppWindow inherits Window {
                             }
 
                             Rectangle {
-                                height: 210px;
+                                height: 224px;
                                 border-radius: 10px;
                                 background: Theme.code-bg;
                                 border-width: 1px;
                                 border-color: Theme.border;
-                                ScrollView {
-                                    VerticalLayout {
-                                        padding: 12px;
-                                        Text {
-                                            text: root.last-tree-preview;
-                                            color: Theme.success;
-                                            font-family: "Cascadia Mono";
-                                            font-size: 12px;
+                                VerticalLayout {
+                                    Rectangle {
+                                        height: 36px;
+                                        background: Theme.card;
+                                        HorizontalLayout {
+                                            padding-left: 12px;
+                                            padding-right: 8px;
+                                            alignment: space-between;
+                                            Text {
+                                                text: "Included Map (README_ENV_PATHS.txt)";
+                                                color: Theme.text-muted;
+                                                font-size: 11px;
+                                                font-weight: 600;
+                                                vertical-alignment: center;
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                EnvButton {
+                                                    label: "Copy Tree";
+                                                    icon-commands: root.ic-copy;
+                                                    active: true;
+                                                    compact: true;
+                                                    clicked => { root.copy-text-path(root.last-tree-preview); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Rectangle { height: 1px; background: Theme.border; }
+                                    ScrollView {
+                                        vertical-stretch: 1;
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            Text {
+                                                text: root.last-tree-preview;
+                                                color: Theme.success;
+                                                font-family: "JetBrains Mono";
+                                                font-size: 12px;
+                                            }
                                         }
                                     }
                                 }
@@ -1011,7 +1188,7 @@ export component AppWindow inherits Window {
                         Text {
                             text: root.restore-zip-full-path != "" ? root.restore-zip-full-path : "Drop .zip archive anywhere here or browse...";
                             color: root.restore-zip-full-path != "" ? Theme.text : Theme.text-dim;
-                            font-family: "Cascadia Mono";
+                            font-family: "JetBrains Mono";
                             font-size: 12px;
                             vertical-alignment: center;
                             horizontal-alignment: left;
@@ -1083,7 +1260,7 @@ export component AppWindow inherits Window {
                         Text {
                             text: root.restore-target-text != "" ? root.restore-target-text : "Drop destination folder anywhere here or choose...";
                             color: root.restore-target-text != "" ? Theme.text : Theme.text-dim;
-                            font-family: "Cascadia Mono";
+                            font-family: "JetBrains Mono";
                             font-size: 12px;
                             vertical-alignment: center;
                             horizontal-alignment: left;
@@ -1307,7 +1484,7 @@ export component AppWindow inherits Window {
                                             Text {
                                                 text: item.relative-path;
                                                 color: Theme.text;
-                                                font-family: "Cascadia Mono";
+                                                font-family: "JetBrains Mono";
                                                 font-size: 12px;
                                                 vertical-alignment: center;
                                                 horizontal-alignment: left;
@@ -1381,7 +1558,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: root.diff-filename;
                                         color: Theme.text;
-                                        font-family: "Cascadia Mono";
+                                        font-family: "JetBrains Mono";
                                         font-size: 12px;
                                         font-weight: 600;
                                         min-width: 0px;
@@ -1413,7 +1590,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: root.diff-dir-path;
                                         color: Theme.text-dim;
-                                        font-family: "Cascadia Mono";
+                                        font-family: "JetBrains Mono";
                                         font-size: 10px;
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
@@ -1464,7 +1641,7 @@ export component AppWindow inherits Window {
                                         if root.diff-items.length == 0 : Text {
                                             text: root.diff-filename == "" ? "Select a .env entry to inspect key differences" : "No key differences (empty file or identical keys)";
                                             color: Theme.text-dim;
-                                            font-family: "Cascadia Mono";
+                                            font-family: "JetBrains Mono";
                                             font-size: 12px;
                                             wrap: word-wrap;
                                         }
@@ -1481,14 +1658,14 @@ export component AppWindow inherits Window {
                                                 Text {
                                                     text: (d.kind == "added" ? "+ " : (d.kind == "changed" ? "~ " : "  ")) + d.key;
                                                     color: d.kind == "added" ? Theme.success : (d.kind == "changed" ? Theme.warning : Theme.text-dim);
-                                                    font-family: "Cascadia Mono";
+                                                    font-family: "JetBrains Mono";
                                                     font-size: 12px;
                                                     vertical-alignment: center;
                                                 }
                                                 Text {
                                                     text: "(" + d.kind + ")";
                                                     color: Theme.text-dim;
-                                                    font-family: "Cascadia Mono";
+                                                    font-family: "JetBrains Mono";
                                                     font-size: 11px;
                                                     vertical-alignment: center;
                                                 }
@@ -1573,12 +1750,36 @@ export component AppWindow inherits Window {
                     background: Theme.surface;
                     border-width: 1px;
                     border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 16px;
+                        alignment: space-between;
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text { text: "Desktop Notifications"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                            Text { text: "Send native Windows OS notification after Pack & Restore completes"; color: Theme.text-dim; font-size: 12px; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            EnvSwitch {
+                                checked: root.os-notifications-enabled;
+                                label: root.os-notifications-enabled ? "On" : "Off";
+                                toggled => { root.os-notifications-enabled = !root.os-notifications-enabled; }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    border-radius: 12px;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
                     VerticalLayout {
                         padding: 16px;
                         spacing: 8px;
                         Text { text: "About Envori"; color: Theme.text; font-size: 13px; font-weight: 600; }
                         Text {
-                            text: "Version 1.0.0  •  Pure Rust + Slint Native Desktop (Supports Windows Server CPU software renderer via --software)";
+                            text: "Version 1.0.0  •  Pure Rust + Slint Native Desktop (OFL Fonts: Kanit + Noto Sans Thai + JetBrains Mono, Windows Server --software ready)";
                             color: Theme.text-dim;
                             font-size: 12px;
                             wrap: word-wrap;
