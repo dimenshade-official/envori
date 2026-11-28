@@ -1,186 +1,127 @@
 (function () {
   "use strict";
 
+  var REPO_API = "https://api.github.com/repos/dimenshade-official/envori";
   var RELEASE_BASE = "https://github.com/dimenshade-official/envori/releases/latest/download/";
 
   var I18N = {
     en: {
-      skip: "Skip to main content",
-      openSourcePill: "MIT Open Source",
-      navFeatures: "Features",
-      navSecurity: "Security",
+      skip: "Skip to content",
+      menuBtn: "Menu",
+      navHome: "Home",
       navDownloads: "Downloads",
-      themeSystem: "System",
-      themeLight: "Light",
-      themeDark: "Dark",
-      heroBadge: "100% Local & Free / Zero Cloud / AES-256 Encrypted Archives",
-      heroTitle: "Pack, Diff, Encrypt & Restore every .env safely across machines.",
+      switchToLight: "Switch to light theme",
+      switchToDark: "Switch to dark theme",
+      starLabel: "Star",
+      heroMetaOss: "MIT Open Source",
+      heroMetaLocal: "Zero Cloud",
+      heroTitle: "Pack, encrypt & restore .env files cleanly across machines.",
       heroSubtitle:
-        "Built in Rust & Slint for native speed on Windows, macOS, and Linux. Automatically mask secrets while peeking, lock archives with WinZip AES-256, preview exact character diffs, and snapshot existing files before overwrite.",
+        "Native Rust & Slint utility for Windows, macOS, and Linux. Masks secrets by default, supports AES-256 encrypted archives, previews exact diffs, and backs up files before overwrite.",
       heroDownloadDefault: "Download v1.0.0",
-      heroAllPlatforms: "All Platforms & Installers",
-      workflowKicker: "Interactive Preview",
-      workflowTitle: "Everything needed for local .env lifecycle — free for everyone.",
-      workflowSub:
-        "Every workflow runs on your hardware with real-time file watching, keyboard-first navigation, and bilingual EN / TH interface.",
-      tabPack: "Smart Pack & Key Search",
-      tabAes: "AES-256 Encryption",
-      tabDiff: "Diff & Auto-Backup",
-      tabLive: "Bilingual & Live Sync",
-      panelPackBadge: "Monorepo Ready",
-      panelPackTitle: "Filter hundreds of .env files without leaking values",
-      panelPackDesc:
-        "Search by path, folder, or exact variable key name (never scanning raw secret values). Filter by extension (.env, .local, .uat, .dev) or repo dropdowns, and inspect Quick Peek with secret heuristics enabled by default.",
-      panelPackPt1: "Skips node_modules, .git, target, dist, build, and .envori-backups",
-      panelPackPt2: "Keyboard navigation (Up/Down, Space toggle, Ctrl/Cmd+F search)",
-      panelPackPt3: "Generates directory tree map + env_manifest.json inside every .zip",
-      panelAesBadge: "Included Free Forever",
-      panelAesTitle: "WinZip AE-2 AES-256 archive encryption built straight in",
-      panelAesDesc:
-        "Supply an optional passphrase in the Pack bar to lock every .env, manifest, and directory map inside an industry-standard AES-256 encrypted zip. Compatible with unzip/7-Zip plus native unlock card inside Envori Restore.",
-      panelAesPt1: "PBKDF2 key derivation + HMAC-SHA1 tamper verification per entry",
-      panelAesPt2: "Atomic validation: wrong passwords never modify files on disk",
-      panelAesPt3: "Includes AES-256 lock indicator on Created & Restore screens",
-      panelDiffBadge: "Safe Restore",
-      panelDiffTitle: "See exactly what changes and auto-backup before overwrite",
-      panelDiffDesc:
-        "Compare archive values against target disk files line by line with exact column position and changed substrings highlighted. Toggle Diffs Only or Visible mode at any time, while Auto-backup snapshots overwritten files into .envori-backups automatically.",
-      panelDiffPt1: "Filter New Only, Existing Conflicts, or cherry-pick per repository",
-      panelDiffPt2: "Path traversal protection blocks unsafe zip entries before read",
-      panelDiffPt3: "Timestamped rollback zip created before overwriting conflicts",
-      panelLiveBadge: "Realtime Engine",
-      panelLiveTitle: "Live filesystem sync, bilingual EN/TH & Tools popover",
-      panelLiveDesc:
-        "Powered by Windows ReadDirectoryChangesW, macOS FSEvents, and Linux inotify. Edited, deleted, or newly created .env files update live without re-browsing folders, alongside native OS notifications and GPU-optional --software server support.",
-      panelLivePt1: "Floating Tools menu for System/Light/Dark, EN/TH, and notifications",
-      panelLivePt2: "Copy .zip file directly as OS file drop object (Ctrl+V / Cmd+V)",
-      panelLivePt3: "Embedded Kanit, Noto Sans Thai, and JetBrains Mono fonts",
-      secKicker: "Zero-Cloud Security Architecture",
-      secTitle: "Secrets stay in RAM & local encrypted zip files — never in telemetry.",
-      secC1Title: "Smart Secret Masking",
-      secC1Body:
-        "Automatically flags sensitive keys (*_KEY, *_SECRET, *_TOKEN, DB URLs, high-entropy strings, JWT/sk_live formats) while keeping benign flags like PORT=3000 or NODE_ENV readable.",
-      secC1Meta: "Length & key-only diffs never spill values on screen",
-      secC2Title: "AES-256 + Path Guard",
-      secC2Body:
-        "Standard WinZip AE-2 encryption protects .env files, manifest metadata, and directory tree maps. Restore validates all zip paths against directory traversal before writing a single byte.",
-      secC2Meta: "Includes Auto-Backup zip snapshot before overwrites",
-      secC3Title: "Audited Supply Chain",
-      secC3Body:
-        "Compiled statically with Rust. Verified in CI with cargo-audit, cargo-deny, Trivy filesystem scans, Gitleaks secret checks, and Sigstore Build Provenance Attestations.",
-      secC3Meta: "Zero network sockets, zero analytics, MIT licensed",
-      freeTitle: "Every Pro feature unlocked for free. Forever.",
-      freeBody:
-        "No license keys, no team seat tax, and no cloud account required. AES-256 archive encryption, auto-backup rollback snapshots, character-level diffs, and multi-OS installers are all shipped in open source.",
-      freeCta: "Get Envori Free",
-      dlKicker: "Downloads & Build Verification",
-      dlTitle: "Install on Windows, macOS, or Linux",
-      dlSub: "Built natively by GitHub Actions runners with SHA-256 checksums and cryptographic Sigstore provenance.",
+      heroAllPlatforms: "All platforms",
+      tabPack: "Pack & Filter",
+      tabAes: "AES-256 Lock",
+      tabDiff: "Value Diff",
+      tabLive: "Thai UI & Tools",
+      capPack:
+        "Filter nested repositories by folder, extension, or variable key name while keeping raw secret values masked.",
+      capAes:
+        "Encrypt archives with standard WinZip AE-2 AES-256 and unlock them inline inside Restore — free for everyone.",
+      capDiff:
+        "Inspect exact column changes between local disk files and your archive, with automatic rollback backups before overwrite.",
+      capLive:
+        "Instant English & Thai UI with native dark/light themes, real-time filesystem sync, and headless --software mode.",
+      p1Title: "Mask & Search Safely",
+      p1Body:
+        "Detects tokens, keys, and credential URLs automatically. Key-only search lets you find variables without exposing secrets.",
+      p2Title: "AES-256 & Auto-Backup",
+      p2Body:
+        "All Pro security capabilities included free: AE-2 AES-256 zip locking and automatic rollback snapshots into .envori-backups.",
+      p3Title: "Zero Telemetry",
+      p3Body:
+        "Static Rust binary with no background network calls, scanned by Trivy, Gitleaks, cargo-audit, and Sigstore Provenance.",
+      dlTitle: "Downloads",
+      dlSub:
+        "Native binaries compiled by GitHub Actions with SHA-256 checksums and build provenance.",
+      statStarsLabel: "GitHub Stars",
+      statDownloadsLabel: "Downloads",
+      statReleaseLabel: "Release",
       dlWinDesc:
-        "Includes per-user Inno Setup wizard (zero UAC admin required) plus standalone portable .exe with --software fallback for Windows Server / RDP.",
-      dlWinBtn: "Download Installer (.exe)",
-      dlWinPort: "Portable .zip",
+        "Inno Setup wizard (no admin required) or standalone portable archive.",
+      dlWinBtn: "Installer (.exe)",
+      dlWinPort: "Portable (.zip)",
       dlMacDesc:
-        "Universal binary built for arm64 (M1-M4) and x86_64 Macs inside Envori.app, ad-hoc signed with codesign for zero-cost distribution. Supports Finder reveal & Cmd+F.",
-      dlMacBtn: "Download Universal .dmg",
-      dlMacZip: "App Bundle .zip",
+        "Universal binary for Apple Silicon & Intel, ad-hoc signed with codesign.",
+      dlMacBtn: "Universal (.dmg)",
+      dlMacZip: "App Bundle (.zip)",
       dlLinuxDesc:
-        "Supports Wayland & X11 with wl-copy/xclip clipboard integration, xdg-open folder reveal, inotify real-time sync, and notify-send alerts.",
-      dlLinuxDeb: "Download .deb Package",
-      dlLinuxTar: "Portable .tar.gz",
-      verifyTitle: "Verify Free Signed Build Provenance & macOS Gatekeeper Note",
+        "Wayland & X11 desktop integration with Debian package or tarball.",
+      dlLinuxDeb: "Debian (.deb)",
+      dlLinuxTar: "Archive (.tar.gz)",
+      verifySummary: "Build provenance verification & macOS Gatekeeper note",
       verifySub:
-        "Open-source binaries are attested cryptographically via GitHub Sigstore provenance. Because releases use zero-cost ad-hoc signing on macOS (without a paid $99/yr Apple Developer ID) and community signing on Windows, verify the hash or clear quarantine after inspecting:",
-      footerLicense: "Released under the MIT License. Built with Rust and"
+        "Every binary includes free GitHub Sigstore build provenance and SHA256SUMS.txt. Because macOS builds use zero-cost ad-hoc signing instead of a paid $99/yr Apple Developer ID, verify the checksum and clear quarantine on first launch if prompted:",
+      allReleasesLink: "All Releases"
     },
     th: {
-      skip: "ข้ามไปยังเนื้อหาหลัก",
-      openSourcePill: "MIT Open Source",
-      navFeatures: "ฟีเจอร์",
-      navSecurity: "ความปลอดภัย",
+      skip: "ข้ามไปยังเนื้อหา",
+      menuBtn: "เมนู",
+      navHome: "หน้าแรก",
       navDownloads: "ดาวน์โหลด",
-      themeSystem: "ระบบ",
-      themeLight: "สว่าง",
-      themeDark: "มืด",
-      heroBadge: "ใช้งานออฟไลน์ 100% / ฟรีตลอดชีพ / เข้ารหัส AES-256",
-      heroTitle: "แพ็ก ตรวจสอบความต่าง เข้ารหัส และคืนค่า .env ปลอดภัยทุกเครื่อง",
+      switchToLight: "สลับเป็นโหมดสว่าง",
+      switchToDark: "สลับเป็นโหมดมืด",
+      starLabel: "ดาว",
+      heroMetaOss: "MIT Open Source",
+      heroMetaLocal: "ไร้คลาวด์",
+      heroTitle: "แพ็ก เข้ารหัส และคืนค่า .env สะอาดปลอดภัยทุกเครื่อง",
       heroSubtitle:
-        "พัฒนาด้วย Rust และ Slint ทำงานเร็วแบบ Native ทั้ง Windows, macOS และ Linux ซ่อนค่าความลับอัตโนมัติ เข้ารหัสซิปด้วย WinZip AES-256 เห็นจุดต่างระดับตัวอักษร พร้อมสำรองไฟล์เดิมก่อนเขียนทับ",
+        "พัฒนาด้วย Rust และ Slint สำหรับ Windows, macOS และ Linux ซ่อนความลับเป็นค่าเริ่มต้น เข้ารหัสซิป AES-256 ดูจุดต่างระดับตัวอักษร และสำรองไฟล์เดิมก่อนเขียนทับฟรีทั้งหมด",
       heroDownloadDefault: "ดาวน์โหลด v1.0.0",
-      heroAllPlatforms: "ดูตัวติดตั้งทุกแพลตฟอร์ม",
-      workflowKicker: "ตัวอย่างการทำงานจริง",
-      workflowTitle: "รวมทุกฟีเจอร์จัดการไฟล์ .env ไว้ครบ ใช้งานฟรี 100%",
-      workflowSub:
-        "ทำงานบนเครื่องของคุณทั้งหมด ไม่ส่งข้อมูลขึ้นคลาวด์ ซิงค์ไฟล์แบบเรียลไทม์ ควบคุมผ่านคีย์บอร์ดได้เต็มรูปแบบ พร้อมสลับภาษา อังกฤษ / ไทย ได้ทันที",
-      tabPack: "แพ็กอัจฉริยะและค้นหา Key",
+      heroAllPlatforms: "ดูทุกแพลตฟอร์ม",
+      tabPack: "แพ็กและกรอง",
       tabAes: "เข้ารหัส AES-256",
-      tabDiff: "เทียบค่าต่างและสำรองอัตโนมัติ",
-      tabLive: "ภาษาไทย/อังกฤษ และ Live Sync",
-      panelPackBadge: "รองรับ Monorepo",
-      panelPackTitle: "กรองไฟล์ .env นับร้อยไฟล์โดยไม่หลุดรหัสลับ",
-      panelPackDesc:
-        "ค้นหาจาก path โฟลเดอร์ หรือชื่อ key ภายในไฟล์ได้โดยไม่สแกนค่า secret จริง กรองด้วย Dropdown ตามนามสกุลหรือโฟลเดอร์ พร้อมตัวอย่าง Quick Peek ที่ปิดบังค่าความลับไว้เป็นค่าเริ่มต้น",
-      panelPackPt1: "ข้ามโฟลเดอร์ขยะเช่น node_modules, .git, target, dist และ .envori-backups",
-      panelPackPt2: "ใช้คีย์บอร์ดได้ครบ (ลูกศรขึ้น/ลง, Space เลือก, Ctrl/Cmd+F ค้นหา)",
-      panelPackPt3: "สร้างไฟล์โครงสร้างโฟลเดอร์ README_ENV_PATHS.txt และ manifest ให้ในซิป",
-      panelAesBadge: "แจกฟรีไม่ต้องซื้อ Pro",
-      panelAesTitle: "เข้ารหัสไฟล์ .zip มาตรฐาน WinZip AE-2 AES-256 ในตัว",
-      panelAesDesc:
-        "พิมพ์รหัสผ่านในแถบด้านล่างของหน้า Pack เพื่อล็อกไฟล์ .env, manifest และโครงสร้างโฟลเดอร์ทั้งหมด ใช้ได้กับโปรแกรมแตกซิปมาตรฐานและปลดล็อกในหน้า Restore ของ Envori ได้ทันที",
-      panelAesPt1: "ใช้ PBKDF2 และตรวจความถูกต้องข้อมูลด้วย HMAC-SHA1 ก่อนคืนค่า",
-      panelAesPt2: "ตรวจสอบรหัสผ่านให้ครบก่อนแตะต้องไฟล์บนดิสก์ ปลอดภัยเมื่อใส่รหัสผิด",
-      panelAesPt3: "แสดงป้ายสถานะ AES-256 ทั้งหน้าสรุปผลและหน้า Restore",
-      panelDiffBadge: "คืนค่าปลอดภัย",
-      panelDiffTitle: "เห็นจุดต่างชัดเจน พร้อมสำรองไฟล์เดิมอัตโนมัติก่อนเขียนทับ",
-      panelDiffDesc:
-        "เทียบค่าจากไฟล์ .zip กับไฟล์บนเครื่องทีละตัวแปร พร้อมระบุตำแหน่งคอลัมน์และข้อความที่เปลี่ยนไป สลับดูเฉพาะจุดต่างหรือดูค่าจริงได้ และสำรองไฟล์เก่าเก็บไว้ใน .envori-backups ให้โดยอัตโนมัติ",
-      panelDiffPt1: "เลือกคืนค่าเฉพาะไฟล์ใหม่ ไฟล์ซ้ำ หรือเลือกเป็นรายไฟล์ได้",
-      panelDiffPt2: "ป้องกัน Zip Path Traversal ก่อนอ่านไฟล์ทุกครั้ง",
-      panelDiffPt3: "สร้างไฟล์สำรองย้อนหลังตามเวลาให้อัตโนมัติเมื่อเลือกเขียนทับ",
-      panelLiveBadge: "ซิงค์แบบเรียลไทม์",
-      panelLiveTitle: "อัปเดตไฟล์อัตโนมัติ รองรับ EN/TH และป๊อปอัป Tools",
-      panelLiveDesc:
-        "เชื่อมต่อระบบเฝ้าดูไฟล์ของแต่ละ OS โดยตรง (ReadDirectoryChangesW, FSEvents, inotify) แก้ไขหรือลบไฟล์แล้วหน้าจออัปเดตทันที พร้อมแจ้งเตือนผ่าน OS และโหมด --software สำหรับ Windows Server",
-      panelLivePt1: "เมนูตั้งค่าแบบป๊อปอัปสำหรับสลับธีม ภาษา และเปิดปิดแจ้งเตือน OS",
-      panelLivePt2: "คัดลอกไฟล์ .zip ลงคลิปบอร์ดเพื่อวางใน Explorer / Finder ได้ทันที",
-      panelLivePt3: "ฝังฟอนต์ Kanit, Noto Sans Thai และ JetBrains Mono มาในแอป",
-      secKicker: "สถาปัตยกรรมไร้คลาวด์",
-      secTitle: "ข้อมูลความลับอยู่แค่ในเครื่องและไฟล์ซิปของคุณ ไม่มี Telemetry",
-      secC1Title: "ซ่อนค่าความลับอัตโนมัติ",
-      secC1Body:
-        "ตรวจจับ key สำคัญ (*_KEY, *_SECRET, *_TOKEN, URL ฐานข้อมูล, Token) และซ่อนค่าด้วยมาสก์ ขณะที่ค่าทั่วไปอย่าง PORT=3000 หรือ NODE_ENV ยังคงอ่านได้สะดวก",
-      secC1Meta: "บอกแค่จำนวนตัวอักษรเมื่อเทียบ Diff ในโหมดซ่อนค่า",
-      secC2Title: "AES-256 และตัวกัน Path อันตราย",
-      secC2Body:
-        "เข้ารหัสข้อมูลและรายชื่อไฟล์ด้วย AES-256 AE-2 พร้อมตรวจสอบ relative path ก่อนคืนค่าและสำรองไฟล์เดิมอัตโนมัติก่อนเขียนทับ",
-      secC2Meta: "สำรองไฟล์ก่อนเขียนทับทุกครั้งเป็นค่าเริ่มต้น",
-      secC3Title: "ตรวจสอบความปลอดภัยใน CI",
-      secC3Body:
-        "คอมไพล์แบบ Static ด้วย Rust ผ่านการสแกน cargo-audit, cargo-deny, Trivy, Gitleaks และออกใบรับรอง Build Provenance จาก Sigstore",
-      secC3Meta: "ไม่มีการเปิด Socket ออกเน็ต ไม่เก็บสถิติ ใช้ลิขสิทธิ์ MIT",
-      freeTitle: "ปลดล็อกทุกฟีเจอร์ระดับ Pro ให้ใช้ฟรีตลอดไป",
-      freeBody:
-        "ไม่ต้องใส่ License Key ไม่คิดค่ารายเดือน ไม่มีลิมิตทีม ทั้งการเข้ารหัสซิป AES-256, Auto-Backup, Diff ระดับตัวอักษร และตัวติดตั้งครบทั้ง 3 ระบบปฏิบัติการ",
-      freeCta: "ดาวน์โหลด Envori ฟรี",
-      dlKicker: "ดาวน์โหลดและการยืนยันตัวตนไฟล์",
-      dlTitle: "ติดตั้งได้ทั้ง Windows, macOS และ Linux",
-      dlSub: "คอมไพล์อัตโนมัติบน GitHub Actions พร้อมไฟล์เช็กแฮช SHA-256 และลายเซ็น Provenance",
+      tabDiff: "เทียบจุดต่าง",
+      tabLive: "ภาษาไทยและตั้งค่า",
+      capPack:
+        "กรองหลายร้อยไฟล์ตามโฟลเดอร์ นามสกุล หรือชื่อตัวแปร โดยไม่เปิดเผยค่าความลับจริงบนหน้าจอ",
+      capAes:
+        "เข้ารหัสไฟล์ .zip ด้วย WinZip AE-2 AES-256 และปลดล็อกในหน้า Restore ได้ทันที — ใช้ฟรีครบทุกฟีเจอร์",
+      capDiff:
+        "เปรียบเทียบค่าที่เปลี่ยนระดับคอลัมน์กับไฟล์บนเครื่อง พร้อมสร้างไฟล์สำรองอัตโนมัติใน .envori-backups ก่อนเขียนทับ",
+      capLive:
+        "สลับภาษา อังกฤษ / ไทย และธีมมืด/สว่างได้ทันที พร้อมซิงค์ไฟล์เรียลไทม์และโหมด --software สำหรับเซิร์ฟเวอร์",
+      p1Title: "ซ่อนค่าความลับอัตโนมัติ",
+      p1Body:
+        "ตรวจจับ Token, Secret, Password และ URL ในตัวแปรอัตโนมัติ พร้อมค้นหาเฉพาะชื่อ key เพื่อความปลอดภัยสูงสุด",
+      p2Title: "AES-256 และ Auto-Backup ฟรี",
+      p2Body:
+        "ปลดล็อกฟีเจอร์ความปลอดภัยระดับ Pro ทั้งหมดให้ใช้ฟรี ทั้งเข้ารหัสซิป AES-256 และสำรองไฟล์เดิมอัตโนมัติ",
+      p3Title: "ไม่ส่งข้อมูลออกเน็ต",
+      p3Body:
+        "ทำงานแบบ Offline 100% ตรวจสอบด้วย Trivy, Gitleaks, cargo-audit และมี Sigstore Provenance รับรอง",
+      dlTitle: "ดาวน์โหลด",
+      dlSub:
+        "คอมไพล์จาก GitHub Actions ครบทุก OS พร้อมไฟล์เช็กแฮช SHA-256 และ Build Provenance",
+      statStarsLabel: "ดาวบน GitHub",
+      statDownloadsLabel: "ยอดดาวน์โหลด",
+      statReleaseLabel: "เวอร์ชัน",
       dlWinDesc:
-        "มีทั้งตัวติดตั้ง Inno Setup แบบไม่ต้องใช้สิทธิ์ Admin และไฟล์ Portable .exe ที่รองรับพารามิเตอร์ --software สำหรับ Windows Server / RDP",
-      dlWinBtn: "ดาวน์โหลดตัวติดตั้ง (.exe)",
-      dlWinPort: "ไฟล์พกพา Portable .zip",
+        "ตัวติดตั้ง Inno Setup (ไม่ต้องใช้สิทธิ์ Admin) หรือไฟล์พกพา Portable .zip",
+      dlWinBtn: "ตัวติดตั้ง (.exe)",
+      dlWinPort: "ไฟล์พกพา (.zip)",
       dlMacDesc:
-        "ไฟล์ Universal ทำงานได้ทั้งชิป Apple Silicon (M1-M4) และ Intel ใน Envori.app เซ็นด้วย ad-hoc codesign พร้อมเปิด Finder และคีย์ลัด Cmd+F",
-      dlMacBtn: "ดาวน์โหลด Universal .dmg",
-      dlMacZip: "ไฟล์ App Bundle .zip",
+        "Universal Binary สำหรับ Apple Silicon และ Intel พร้อมเซ็น ad-hoc codesign",
+      dlMacBtn: "Universal (.dmg)",
+      dlMacZip: "App Bundle (.zip)",
       dlLinuxDesc:
-        "รองรับทั้ง Wayland และ X11 เชื่อมต่อ wl-copy/xclip, xdg-open, inotify และการแจ้งเตือน notify-send ในตัว",
-      dlLinuxDeb: "ดาวน์โหลดแพ็กเกจ .deb",
-      dlLinuxTar: "ไฟล์ Portable .tar.gz",
-      verifyTitle: "วิธีตรวจสอบความปลอดภัยและหมายเหตุ macOS Gatekeeper (ฟรีไม่มีค่าใบเซอร์)",
+        "รองรับ Wayland และ X11 ในรูปแบบแพ็กเกจ .deb หรือ .tar.gz",
+      dlLinuxDeb: "แพ็กเกจ (.deb)",
+      dlLinuxTar: "ไฟล์ (.tar.gz)",
+      verifySummary: "วิธีตรวจสอบ Build Provenance และหมายเหตุ macOS Gatekeeper",
       verifySub:
-        "ไฟล์ติดตั้งทุกแพลตฟอร์มผ่านการยืนยัน Build Provenance จาก GitHub Sigstore สำหรับ macOS เนื่องจากใช้การเซ็น ad-hoc (เพื่อแจกฟรีโดยไม่เสียค่าใบเซอร์ $99/ปี) หากระบบถามเมื่อเปิดครั้งแรกให้ตรวจ Provenance แล้วรันคำสั่งด้านล่าง:",
-      footerLicense: "เผยแพร่ภายใต้สัญญาอนุญาต MIT License พัฒนาด้วย Rust และ"
+        "ไฟล์ติดตั้งทุกชิ้นมี GitHub Sigstore Provenance และ SHA256SUMS.txt ครบ สำหรับ macOS ที่ใช้การเซ็นฟรีแบบ ad-hoc (ไม่มีค่าใบเซอร์ $99/ปี) ให้ตรวจสอบแฮชแล้วรันคำสั่งด้านล่างเมื่อเปิดครั้งแรก:",
+      allReleasesLink: "เวอร์ชันทั้งหมด"
     }
   };
 
@@ -196,30 +137,26 @@
     var p = (navigator.platform || "").toLowerCase();
     if (uaData.indexOf("mac") !== -1 || p.indexOf("mac") !== -1 || ua.indexOf("mac os") !== -1) {
       return {
-        key: "mac",
         href: RELEASE_BASE + "Envori-macos-universal.dmg",
-        en: "Download for macOS (.dmg Universal)",
-        th: "ดาวน์โหลดสำหรับ macOS (.dmg Universal)"
+        en: "Download for macOS",
+        th: "ดาวน์โหลดสำหรับ macOS"
       };
     }
     if (uaData.indexOf("win") !== -1 || p.indexOf("win") !== -1 || ua.indexOf("windows") !== -1) {
       return {
-        key: "win",
         href: RELEASE_BASE + "Envori-Setup-windows-x86_64.exe",
-        en: "Download for Windows (.exe Installer)",
-        th: "ดาวน์โหลดสำหรับ Windows (.exe)"
+        en: "Download for Windows",
+        th: "ดาวน์โหลดสำหรับ Windows"
       };
     }
     if (uaData.indexOf("linux") !== -1 || p.indexOf("linux") !== -1 || ua.indexOf("x11") !== -1) {
       return {
-        key: "linux",
-        href: "https://github.com/dimenshade-official/envori/releases/latest",
-        en: "Download for Linux (.deb / .tar.gz)",
-        th: "ดาวน์โหลดสำหรับ Linux (.deb / .tar.gz)"
+        href: RELEASE_BASE + "envori_1.0.0_amd64.deb",
+        en: "Download for Linux",
+        th: "ดาวน์โหลดสำหรับ Linux"
       };
     }
     return {
-      key: "default",
       href: "#downloads",
       en: "Download v1.0.0",
       th: "ดาวน์โหลด v1.0.0"
@@ -234,22 +171,16 @@
     return mql.matches ? "dark" : "light";
   }
 
-  function syncThemeVisuals(mode) {
-    var btns = document.querySelectorAll("[data-theme-btn]");
-    for (var i = 0; i < btns.length; i++) {
-      var isCurrent = btns[i].getAttribute("data-theme-btn") === mode;
-      btns[i].setAttribute("aria-pressed", isCurrent ? "true" : "false");
-    }
-
+  function syncThemeScreenshots() {
     var darkActive = effectiveTheme() === "dark";
     var base = darkActive ? "assets/03_pack_dark" : "assets/05_pack_light";
     var pairs = [
       ["hero-source-webp", "hero-img"],
       ["tab-pack-webp", "tab-pack-img"]
     ];
-    for (var j = 0; j < pairs.length; j++) {
-      var wEl = document.getElementById(pairs[j][0]);
-      var iEl = document.getElementById(pairs[j][1]);
+    for (var i = 0; i < pairs.length; i++) {
+      var wEl = document.getElementById(pairs[i][0]);
+      var iEl = document.getElementById(pairs[i][1]);
       if (wEl && iEl) {
         wEl.setAttribute("srcset", base + "-780w.webp 780w, " + base + ".webp 1040w");
         iEl.setAttribute("src", base + ".png");
@@ -257,20 +188,21 @@
     }
   }
 
-  function applyTheme(mode) {
+  // Two-state toggle following MWG dark-mode-toggle rules:
+  // store override only when it differs from OS default, remove when it matches OS.
+  function toggleTheme() {
+    var target = effectiveTheme() === "dark" ? "light" : "dark";
+    var osTheme = mql.matches ? "dark" : "light";
     var meta = document.querySelector('meta[name="color-scheme"]');
-    var sysDark = mql.matches;
-    if (mode === "system") {
+
+    if (target === osTheme) {
       if (meta) meta.setAttribute("content", "light dark");
       try { localStorage.removeItem("envori-theme"); } catch (_) {}
-    } else if ((mode === "dark" && sysDark) || (mode === "light" && !sysDark)) {
-      if (meta) meta.setAttribute("content", mode);
-      try { localStorage.removeItem("envori-theme"); } catch (_) {}
     } else {
-      if (meta) meta.setAttribute("content", mode);
-      try { localStorage.setItem("envori-theme", mode); } catch (_) {}
+      if (meta) meta.setAttribute("content", target);
+      try { localStorage.setItem("envori-theme", target); } catch (_) {}
     }
-    syncThemeVisuals(mode);
+    syncThemeScreenshots();
   }
 
   function applyLanguage(lang) {
@@ -292,7 +224,97 @@
     }
     var langBtn = document.getElementById("lang-toggle");
     if (langBtn) {
-      langBtn.textContent = currentLang === "th" ? "TH / EN" : "EN / TH";
+      langBtn.textContent = currentLang === "th" ? "TH" : "EN";
+    }
+  }
+
+  function initNavbar() {
+    var header = document.getElementById("site-header");
+    if (!header) return;
+    var inner = header.querySelector(".header-inner");
+    var menu = document.getElementById("site-menu");
+    if (!inner || !menu) return;
+
+    var lastWideWidth = 0;
+    function measureNav() {
+      var wasOpen = false;
+      try { wasOpen = menu.matches(":popover-open"); } catch (_) {}
+      var currentWide = header.classList.contains("is-wide");
+      if (!currentWide && inner.clientWidth <= lastWideWidth && lastWideWidth > 0) {
+        return;
+      }
+
+      header.classList.add("is-measuring", "is-wide");
+      menu.removeAttribute("popover");
+      var fits = inner.scrollWidth <= inner.clientWidth;
+
+      if (fits) {
+        lastWideWidth = 0;
+      } else {
+        lastWideWidth = inner.clientWidth;
+        header.classList.remove("is-wide");
+        menu.setAttribute("popover", "auto");
+        if (wasOpen && typeof menu.showPopover === "function") {
+          try { menu.showPopover(); } catch (_) {}
+        }
+      }
+
+      requestAnimationFrame(function () {
+        header.classList.remove("is-measuring");
+      });
+    }
+
+    if (typeof ResizeObserver === "function") {
+      var ro = new ResizeObserver(measureNav);
+      ro.observe(header);
+      ro.observe(menu);
+    }
+    window.addEventListener("resize", measureNav, { passive: true });
+    measureNav();
+
+    menu.addEventListener("click", function (ev) {
+      var link = ev.target.closest("a[data-nav-link]");
+      if (!link) return;
+      var links = menu.querySelectorAll("a[data-nav-link]");
+      for (var i = 0; i < links.length; i++) {
+        links[i].removeAttribute("aria-current");
+      }
+      link.setAttribute("aria-current", "page");
+      if (!header.classList.contains("is-wide") && typeof menu.hidePopover === "function") {
+        try { menu.hidePopover(); } catch (_) {}
+      }
+    });
+
+    // Active section indicator while scrolling between Home and Downloads
+    if ("IntersectionObserver" in window) {
+      var dlSection = document.getElementById("downloads");
+      var homeLink = menu.querySelector('a[data-nav-link="home"]');
+      var dlLink = menu.querySelector('a[data-nav-link="downloads"]');
+      if (dlSection && homeLink && dlLink) {
+        var io = new IntersectionObserver(function (entries) {
+          var inDl = entries[0] && entries[0].isIntersecting;
+          if (inDl) {
+            homeLink.removeAttribute("aria-current");
+            dlLink.setAttribute("aria-current", "page");
+          } else {
+            dlLink.removeAttribute("aria-current");
+            homeLink.setAttribute("aria-current", "page");
+          }
+        }, { threshold: 0.25 });
+        io.observe(dlSection);
+      }
+    }
+
+    // Fallback for browsers without CSS scroll-state container queries
+    if (!CSS.supports("container-type", "scroll-state")) {
+      var lastY = window.scrollY;
+      window.addEventListener("scroll", function () {
+        var maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        var y = Math.max(0, Math.min(window.scrollY, maxY));
+        if (y === lastY) return;
+        header.classList.toggle("is-hidden", y > lastY && y > header.offsetHeight);
+        lastY = y;
+      }, { passive: true });
     }
   }
 
@@ -308,9 +330,7 @@
         tabs[i].setAttribute("tabindex", isTarget ? "0" : "-1");
         var panelId = tabs[i].getAttribute("aria-controls");
         var panel = panelId ? document.getElementById(panelId) : null;
-        if (panel) {
-          panel.hidden = !isTarget;
-        }
+        if (panel) panel.hidden = !isTarget;
       }
       if (moveFocus) tab.focus();
     }
@@ -335,22 +355,77 @@
     });
   }
 
+  function formatCompact(n) {
+    if (typeof n !== "number" || !isFinite(n)) return "0";
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+    return String(n);
+  }
+
+  function fetchGitHubStats() {
+    if (typeof fetch !== "function") return;
+    var opts = { headers: { Accept: "application/vnd.github+json" } };
+
+    fetch(REPO_API, opts)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (repo) {
+        if (!repo || typeof repo.stargazers_count !== "number") return;
+        var starNodes = document.querySelectorAll("[data-gh-stars]");
+        var formatted = formatCompact(repo.stargazers_count);
+        for (var i = 0; i < starNodes.length; i++) {
+          starNodes[i].textContent = formatted;
+        }
+      })
+      .catch(function () {});
+
+    fetch(REPO_API + "/releases", opts)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (releases) {
+        if (!Array.isArray(releases) || releases.length === 0) return;
+        var totalDl = 0;
+        for (var i = 0; i < releases.length; i++) {
+          var assets = releases[i].assets || [];
+          for (var j = 0; j < assets.length; j++) {
+            totalDl += Number(assets[j].download_count || 0);
+          }
+        }
+        var dlEl = document.getElementById("gh-downloads");
+        if (dlEl) dlEl.textContent = formatCompact(totalDl);
+
+        var latestTag = releases[0] && releases[0].tag_name;
+        if (latestTag) {
+          var verNodes = document.querySelectorAll("[data-gh-version]");
+          for (var k = 0; k < verNodes.length; k++) {
+            verNodes[k].textContent = latestTag;
+          }
+        }
+
+        var latestAssets = (releases[0] && releases[0].assets) || [];
+        for (var m = 0; m < latestAssets.length; m++) {
+          var a = latestAssets[m];
+          if (a && a.name && a.name.slice(-4) === ".deb" && a.browser_download_url) {
+            var debLink = document.querySelector('#linux-card a[data-i18n="dlLinuxDeb"]');
+            if (debLink) debLink.setAttribute("href", a.browser_download_url);
+            break;
+          }
+        }
+      })
+      .catch(function () {});
+  }
+
   function init() {
-    var savedTheme = null;
-    try { savedTheme = localStorage.getItem("envori-theme"); } catch (_) {}
-    syncThemeVisuals(savedTheme === "light" || savedTheme === "dark" ? savedTheme : "system");
+    syncThemeScreenshots();
 
-    var themeBtns = document.querySelectorAll("[data-theme-btn]");
-    for (var i = 0; i < themeBtns.length; i++) {
-      themeBtns[i].addEventListener("click", function () {
-        applyTheme(this.getAttribute("data-theme-btn"));
-      });
-    }
+    var themeBtn = document.getElementById("theme-toggle");
+    if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
 
-    mql.addEventListener("change", function () {
-      var saved = null;
-      try { saved = localStorage.getItem("envori-theme"); } catch (_) {}
-      syncThemeVisuals(saved === "light" || saved === "dark" ? saved : "system");
+    mql.addEventListener("change", syncThemeScreenshots);
+    window.addEventListener("storage", function (ev) {
+      if (ev.key === "envori-theme") {
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        var v = ev.newValue;
+        if (meta) meta.setAttribute("content", (v === "light" || v === "dark") ? v : "light dark");
+        syncThemeScreenshots();
+      }
     });
 
     var langBtn = document.getElementById("lang-toggle");
@@ -360,8 +435,10 @@
       });
     }
 
+    initNavbar();
     applyLanguage("en");
     initTabs();
+    fetchGitHubStats();
   }
 
   if (document.readyState === "loading") {
