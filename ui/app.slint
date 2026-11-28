@@ -2,7 +2,7 @@ import "./fonts/segoeui.ttf";
 import "./fonts/segoeuib.ttf";
 import "./fonts/CascadiaMono.ttf";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, VecIcon, EnvButton, IconOnlyButton, EnvCheck, EnvSwitch, EnvInput, SegmentedTabs } from "components.slint";
+import { Theme, VecIcon, EnvButton, IconOnlyButton, FilterChip, EnvCheck, EnvSwitch, EnvInput, SegmentedTabs } from "components.slint";
 
 export { Theme }
 
@@ -12,7 +12,16 @@ export struct PackItem {
     repo-group: string,
     env-tag: string,
     size-label: string,
+    full-path: string,
+    dir-path: string,
     checked: bool,
+}
+
+export struct FilterChipItem {
+    id: string,
+    label: string,
+    count: int,
+    active: bool,
 }
 
 export struct PeekLineItem {
@@ -24,6 +33,8 @@ export struct PeekLineItem {
 
 export struct RestoreItem {
     relative-path: string,
+    full-target-path: string,
+    dir-target-path: string,
     exists: bool,
     checked: bool,
 }
@@ -37,10 +48,10 @@ export component AppWindow inherits Window {
     title: "Envori";
     icon: @image-url("envori-logo.svg");
     default-font-family: "Segoe UI";
-    preferred-width: 980px;
-    preferred-height: 640px;
-    min-width: 680px;
-    min-height: 540px;
+    preferred-width: 1040px;
+    preferred-height: 700px;
+    min-width: 720px;
+    min-height: 580px;
     background: Theme.bg;
 
     // 0 = Home, 1 = Pack, 2 = Success, 3 = Restore, 4 = Settings
@@ -54,24 +65,38 @@ export component AppWindow inherits Window {
     in-out property <string> search-query: "";
     in-out property <bool> hide-example: false;
     in-out property <bool> mask-secrets: true;
+    in-out property <string> active-env-filter: "all";
+    in-out property <string> active-repo-filter: "all";
+    in-out property <[FilterChipItem]> pack-env-chips: [];
+    in-out property <[FilterChipItem]> pack-repo-chips: [];
     in-out property <[PackItem]> pack-items: [];
     in-out property <int> selected-pack-index: -1;
     in-out property <string> peek-filename: "";
+    in-out property <string> peek-full-path: "";
+    in-out property <string> peek-dir-path: "";
     in-out property <[PeekLineItem]> peek-lines: [];
     in-out property <string> pack-summary-text: "0 files selected";
     in-out property <int> pack-selected-count: 0;
 
     // Success state
     in-out property <string> last-zip-path: "";
+    in-out property <string> last-zip-dir: "";
     in-out property <string> last-zip-summary: "";
     in-out property <string> last-tree-preview: "";
 
     // Restore state
     in-out property <string> restore-zip-text: "";
+    in-out property <string> restore-zip-full-path: "";
+    in-out property <string> restore-zip-dir: "";
     in-out property <string> restore-target-text: "";
     in-out property <[RestoreItem]> restore-items: [];
     in-out property <int> selected-restore-index: -1;
+    in-out property <int> restore-select-mode: 1; // 0=custom, 1=all, 2=new-only, 3=conflicts, 4=none
+    in-out property <int> restore-new-count: 0;
+    in-out property <int> restore-conflict-count: 0;
     in-out property <string> diff-filename: "";
+    in-out property <string> diff-full-path: "";
+    in-out property <string> diff-dir-path: "";
     in-out property <[DiffItem]> diff-items: [];
     in-out property <bool> overwrite-existing: false;
     in-out property <string> restore-summary-text: "0 files";
@@ -79,6 +104,7 @@ export component AppWindow inherits Window {
 
     // Status banner
     in-out property <string> status-message: "";
+    in-out property <bool> status-is-error: false;
 
     // Callbacks
     callback choose-folder();
@@ -88,14 +114,20 @@ export component AppWindow inherits Window {
     callback select-pack-row(int);
     callback select-all-pack(bool);
     callback filter-changed();
+    callback select-env-filter(string);
+    callback select-repo-filter(string);
+    callback reset-pack-filters();
     callback toggle-mask();
     callback run-pack();
     callback copy-zip-file();
+    callback copy-text-path(string);
+    callback show-in-explorer(string);
     callback open-output-folder();
     callback toggle-restore-item(int);
     callback select-restore-row(int);
     callback select-all-restore(bool);
     callback select-new-only-restore();
+    callback select-conflicts-restore();
     callback run-restore();
     callback set-theme-mode(int);
 
@@ -104,6 +136,7 @@ export component AppWindow inherits Window {
     property <string> ic-folder: "M 20 20 A 2 2 0 0 0 22 18 V 8 A 2 2 0 0 0 20 6 H 12.1 A 2 2 0 0 1 10.4 5.1 L 9.6 3.9 A 2 2 0 0 0 7.9 3 H 4 A 2 2 0 0 0 2 5 V 18 A 2 2 0 0 0 4 20 Z";
     property <string> ic-zip: "M 16 22 H 18 A 2 2 0 0 0 20 20 V 7 L 15 2 H 6 A 2 2 0 0 0 4 4 V 22 M 14 2 V 6 A 2 2 0 0 0 16 8 H 20";
     property <string> ic-search: "M 11 19 A 8 8 0 1 0 11 3 A 8 8 0 0 0 11 19 Z M 21 21 L 16.65 16.65";
+    property <string> ic-filter: "M 22 3 H 2 L 10 12.46 V 19 L 14 21 V 12.46 Z";
     property <string> ic-eye: "M 2 12 S 5 5 12 5 S 22 12 22 12 S 19 19 12 19 S 2 12 2 12 Z M 12 15 A 3 3 0 1 0 12 9 A 3 3 0 0 0 12 15 Z";
     property <string> ic-eye-off: "M 9.88 9.88 A 3 3 0 1 0 14.12 14.12 M 10.73 5.08 A 10.43 10.43 0 0 1 12 5 C 19 5 22 12 22 12 A 13.16 13.16 0 0 1 20.33 14.68 M 6.61 6.61 A 13.53 13.53 0 0 0 2 12 S 5 19 12 19 A 9.74 9.74 0 0 0 17.39 17.39 M 2 2 L 22 22";
     property <string> ic-gear: "M 12 15 A 3 3 0 1 0 12 9 A 3 3 0 0 0 12 15 Z M 19.4 15 A 1.65 1.65 0 0 0 19.73 16.82 L 19.79 16.88 A 2 2 0 1 1 16.96 19.71 L 16.9 19.65 A 1.65 1.65 0 0 0 15.08 19.32 A 1.65 1.65 0 0 0 14 20.85 V 21 A 2 2 0 1 1 10 21 V 20.9 A 1.65 1.65 0 0 0 8.9 19.37 A 1.65 1.65 0 0 0 7.08 19.7 L 7.02 19.76 A 2 2 0 1 1 4.19 16.93 L 4.25 16.87 A 1.65 1.65 0 0 0 4.58 15.05 A 1.65 1.65 0 0 0 3.05 14 H 3 A 2 2 0 1 1 3 10 H 3.1 A 1.65 1.65 0 0 0 4.63 8.9 A 1.65 1.65 0 0 0 4.3 7.08 L 4.24 7.02 A 2 2 0 1 1 7.07 4.19 L 7.13 4.25 A 1.65 1.65 0 0 0 8.95 4.58 H 9 A 1.65 1.65 0 0 0 10 3.05 V 3 A 2 2 0 1 1 14 3 V 3.1 A 1.65 1.65 0 0 0 15 4.63 A 1.65 1.65 0 0 0 16.82 4.3 L 16.88 4.24 A 2 2 0 1 1 19.71 7.07 L 19.65 7.13 A 1.65 1.65 0 0 0 19.32 8.95 V 9 A 1.65 1.65 0 0 0 20.85 10 H 21 A 2 2 0 1 1 21 14 H 20.9 A 1.65 1.65 0 0 0 19.4 15 Z";
@@ -112,6 +145,7 @@ export component AppWindow inherits Window {
     property <string> ic-download: "M 21 15 V 19 A 2 2 0 0 1 19 21 H 5 A 2 2 0 0 1 3 19 V 15 M 7 10 L 12 15 L 17 10 M 12 15 V 3";
     property <string> ic-file: "M 14 2 H 6 A 2 2 0 0 0 4 4 V 20 A 2 2 0 0 0 6 22 H 18 A 2 2 0 0 0 20 20 V 8 Z M 14 2 V 8 H 20";
     property <string> ic-lock: "M 5 11 H 19 A 2 2 0 0 1 21 13 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 13 A 2 2 0 0 1 5 11 Z M 7 11 V 7 A 5 5 0 0 1 17 7 V 11";
+    property <string> ic-external: "M 18 13 V 19 A 2 2 0 0 1 16 21 H 5 A 2 2 0 0 1 3 19 V 8 A 2 2 0 0 1 5 6 H 11 M 15 3 H 21 V 9 M 10 14 L 21 3";
 
     VerticalLayout {
         spacing: 0px;
@@ -162,8 +196,7 @@ export component AppWindow inherits Window {
                                 if (root.source-dir-text != "") { root.active-screen = 1; }
                                 else { root.active-screen = 0; }
                             } else {
-                                if (root.restore-zip-text != "") { root.active-screen = 3; }
-                                else { root.open-zip(); }
+                                root.active-screen = 3;
                             }
                         }
                     }
@@ -284,11 +317,11 @@ export component AppWindow inherits Window {
             // --- SCREEN 1: PACK VIEW ---
             if root.active-screen == 1 : VerticalLayout {
                 padding: 16px;
-                spacing: 12px;
+                spacing: 10px;
 
-                // Source Strip
+                // Source Strip (with Copy Path & Open Explorer)
                 Rectangle {
-                    height: 48px;
+                    height: 46px;
                     border-radius: 12px;
                     background: Theme.accent-soft;
                     border-width: 1.5px;
@@ -296,8 +329,8 @@ export component AppWindow inherits Window {
 
                     HorizontalLayout {
                         padding-left: 12px;
-                        padding-right: 10px;
-                        spacing: 10px;
+                        padding-right: 8px;
+                        spacing: 8px;
                         VerticalLayout {
                             alignment: center;
                             VecIcon {
@@ -315,14 +348,27 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             horizontal-alignment: left;
                             horizontal-stretch: 1;
+                            min-width: 0px;
+                            preferred-width: 0px;
                             overflow: elide;
                         }
-                        Text {
-                            text: "Drop folder or .zip to switch";
-                            color: Theme.text-dim;
-                            font-size: 11px;
-                            vertical-alignment: center;
-                            horizontal-stretch: 0;
+                        VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Copy Path";
+                                icon-commands: root.ic-copy;
+                                compact: true;
+                                clicked => { root.copy-text-path(root.source-dir-text); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Explorer";
+                                icon-commands: root.ic-external;
+                                compact: true;
+                                clicked => { root.show-in-explorer(root.source-dir-text); }
+                            }
                         }
                         VerticalLayout {
                             alignment: center;
@@ -336,13 +382,13 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Search & Filter Bar
+                // Search & Hide Example Bar
                 HorizontalLayout {
                     spacing: 10px;
                     EnvInput {
                         horizontal-stretch: 1;
                         icon-commands: root.ic-search;
-                        placeholder: "Search .env file paths...";
+                        placeholder: "Search .env paths or repo...";
                         text <=> root.search-query;
                         monospace: true;
                         edited => { root.filter-changed(); }
@@ -351,9 +397,9 @@ export component AppWindow inherits Window {
                         height: 38px;
                         horizontal-stretch: 0;
                         border-radius: 10px;
-                        background: Theme.surface;
-                        border-width: 1px;
-                        border-color: Theme.border;
+                        background: root.hide-example ? Theme.accent-soft : Theme.surface;
+                        border-width: root.hide-example ? 1.5px : 1px;
+                        border-color: root.hide-example ? Theme.accent-border : Theme.border;
                         HorizontalLayout {
                             padding-left: 12px;
                             padding-right: 12px;
@@ -366,6 +412,89 @@ export component AppWindow inherits Window {
                                         root.hide-example = !root.hide-example;
                                         root.filter-changed();
                                     }
+                                }
+                            }
+                        }
+                    }
+                    if (root.search-query != "" || root.hide-example || root.active-env-filter != "all" || root.active-repo-filter != "all") : VerticalLayout {
+                        alignment: center;
+                        EnvButton {
+                            label: "Reset Filters";
+                            active: true;
+                            compact: true;
+                            clicked => { root.reset-pack-filters(); }
+                        }
+                    }
+                }
+
+                // Dynamic .env Variant & Repo Filter Strips
+                if root.pack-env-chips.length > 0 : HorizontalLayout {
+                    spacing: 8px;
+                    height: 32px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            VerticalLayout {
+                                alignment: center;
+                                VecIcon { commands: root.ic-filter; icon-color: Theme.accent; width: 13px; height: 13px; }
+                            }
+                            Text {
+                                text: "Env:";
+                                color: Theme.text-dim;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    ScrollView {
+                        horizontal-stretch: 1;
+                        height: 32px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            for chip in root.pack-env-chips : VerticalLayout {
+                                alignment: center;
+                                FilterChip {
+                                    label: chip.label;
+                                    count: chip.count;
+                                    selected: chip.active;
+                                    clicked => { root.select-env-filter(chip.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.pack-repo-chips.length > 2 : HorizontalLayout {
+                    spacing: 8px;
+                    height: 32px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Text {
+                            text: "Repo:";
+                            color: Theme.text-dim;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                    ScrollView {
+                        horizontal-stretch: 1;
+                        height: 32px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            for rchip in root.pack-repo-chips : VerticalLayout {
+                                alignment: center;
+                                FilterChip {
+                                    label: rchip.label;
+                                    count: rchip.count;
+                                    selected: rchip.active;
+                                    clicked => { root.select-repo-filter(rchip.id); }
                                 }
                             }
                         }
@@ -407,6 +536,7 @@ export component AppWindow inherits Window {
                                             EnvButton {
                                                 label: "Select All";
                                                 compact: true;
+                                                selected: root.pack-items.length > 0 && root.pack-selected-count == root.pack-items.length;
                                                 clicked => { root.select-all-pack(true); }
                                             }
                                         }
@@ -415,6 +545,7 @@ export component AppWindow inherits Window {
                                             EnvButton {
                                                 label: "Clear";
                                                 compact: true;
+                                                selected: root.pack-items.length > 0 && root.pack-selected-count == 0;
                                                 clicked => { root.select-all-pack(false); }
                                             }
                                         }
@@ -450,8 +581,8 @@ export component AppWindow inherits Window {
 
                                         HorizontalLayout {
                                             padding-left: 10px;
-                                            padding-right: 10px;
-                                            spacing: 8px;
+                                            padding-right: 8px;
+                                            spacing: 6px;
                                             VerticalLayout {
                                                 alignment: center;
                                                 EnvCheck {
@@ -476,7 +607,25 @@ export component AppWindow inherits Window {
                                                 vertical-alignment: center;
                                                 horizontal-alignment: left;
                                                 horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                preferred-width: 0px;
                                                 overflow: elide;
+                                            }
+                                            if idx == root.selected-pack-index : VerticalLayout {
+                                                alignment: center;
+                                                IconOnlyButton {
+                                                    compact: true;
+                                                    icon-commands: root.ic-copy;
+                                                    clicked => { root.copy-text-path(item.full-path); }
+                                                }
+                                            }
+                                            if idx == root.selected-pack-index : VerticalLayout {
+                                                alignment: center;
+                                                IconOnlyButton {
+                                                    compact: true;
+                                                    icon-commands: root.ic-folder;
+                                                    clicked => { root.show-in-explorer(item.full-path); }
+                                                }
                                             }
                                             Text {
                                                 text: item.size-label;
@@ -503,12 +652,14 @@ export component AppWindow inherits Window {
 
                         VerticalLayout {
                             padding: 12px;
-                            spacing: 10px;
+                            spacing: 8px;
 
                             HorizontalLayout {
                                 spacing: 8px;
                                 VerticalLayout {
                                     horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    preferred-width: 0px;
                                     spacing: 2px;
                                     Text { text: "Quick Peek"; color: Theme.text-dim; font-size: 11px; }
                                     Text {
@@ -517,6 +668,8 @@ export component AppWindow inherits Window {
                                         font-family: "Cascadia Mono";
                                         font-size: 12px;
                                         font-weight: 600;
+                                        min-width: 0px;
+                                        preferred-width: 0px;
                                         overflow: elide;
                                     }
                                 }
@@ -525,9 +678,59 @@ export component AppWindow inherits Window {
                                     EnvButton {
                                         label: root.mask-secrets ? "Masked" : "Visible";
                                         icon-commands: root.mask-secrets ? root.ic-eye-off : root.ic-eye;
-                                        active: true;
+                                        selected: !root.mask-secrets;
+                                        active: root.mask-secrets;
                                         compact: true;
                                         clicked => { root.toggle-mask(); }
+                                    }
+                                }
+                            }
+
+                            if root.peek-full-path != "" : Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: Theme.card;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 6px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: root.peek-dir-path;
+                                        color: Theme.text-dim;
+                                        font-family: "Cascadia Mono";
+                                        font-size: 10px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        preferred-width: 0px;
+                                        overflow: elide;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        EnvButton {
+                                            label: "Copy Path";
+                                            compact: true;
+                                            clicked => { root.copy-text-path(root.peek-full-path); }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        EnvButton {
+                                            label: "Copy Dir";
+                                            compact: true;
+                                            clicked => { root.copy-text-path(root.peek-dir-path); }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        EnvButton {
+                                            label: "Explorer";
+                                            icon-commands: root.ic-external;
+                                            compact: true;
+                                            clicked => { root.show-in-explorer(root.peek-full-path); }
+                                        }
                                     }
                                 }
                             }
@@ -630,7 +833,7 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // --- SCREEN 2: SUCCESS ---
+            // --- SCREEN 2: SUCCESS / CREATED ---
             if root.active-screen == 2 : VerticalLayout {
                 padding: 28px;
                 alignment: center;
@@ -638,7 +841,7 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     alignment: center;
                     Rectangle {
-                        width: min(600px, root.width - 56px);
+                        width: min(650px, root.width - 56px);
                         border-radius: 16px;
                         background: Theme.surface;
                         border-width: 1px;
@@ -649,7 +852,7 @@ export component AppWindow inherits Window {
 
                         VerticalLayout {
                             padding: 24px;
-                            spacing: 18px;
+                            spacing: 16px;
 
                             HorizontalLayout {
                                 alignment: space-between;
@@ -689,8 +892,35 @@ export component AppWindow inherits Window {
                                 }
                             }
 
+                            // Saved .zip Path Bar
                             Rectangle {
-                                height: 220px;
+                                height: 36px;
+                                border-radius: 9px;
+                                background: Theme.card;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        VecIcon { commands: root.ic-zip; icon-color: Theme.accent; width: 14px; height: 14px; }
+                                    }
+                                    Text {
+                                        text: root.last-zip-path;
+                                        color: Theme.text;
+                                        font-family: "Cascadia Mono";
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 210px;
                                 border-radius: 10px;
                                 background: Theme.code-bg;
                                 border-width: 1px;
@@ -709,15 +939,26 @@ export component AppWindow inherits Window {
                             }
 
                             HorizontalLayout {
-                                spacing: 10px;
+                                spacing: 8px;
                                 EnvButton {
-                                    label: "Copy .zip File to Clipboard";
+                                    label: "Copy .zip File";
                                     icon-commands: root.ic-copy;
                                     primary: true;
                                     clicked => { root.copy-zip-file(); }
                                 }
                                 EnvButton {
-                                    label: "Open Output Folder";
+                                    label: "Copy Path";
+                                    icon-commands: root.ic-copy;
+                                    active: true;
+                                    clicked => { root.copy-text-path(root.last-zip-path); }
+                                }
+                                EnvButton {
+                                    label: "Copy Dir";
+                                    active: true;
+                                    clicked => { root.copy-text-path(root.last-zip-dir); }
+                                }
+                                EnvButton {
+                                    label: "Open Folder";
                                     icon-commands: root.ic-folder;
                                     active: true;
                                     clicked => { root.open-output-folder(); }
@@ -735,42 +976,144 @@ export component AppWindow inherits Window {
             // --- SCREEN 3: RESTORE ---
             if root.active-screen == 3 : VerticalLayout {
                 padding: 16px;
-                spacing: 12px;
+                spacing: 10px;
 
+                // Row 1: Source .zip Drop / Picker Bar
                 Rectangle {
-                    height: 48px;
-                    border-radius: 12px;
-                    background: Theme.success-soft;
+                    height: 42px;
+                    border-radius: 11px;
+                    background: root.restore-zip-text != "" ? Theme.success-soft : Theme.surface;
                     border-width: 1.5px;
-                    border-color: Theme.success;
+                    border-color: root.is-dragging-over ? Theme.accent : (root.restore-zip-text != "" ? Theme.success : Theme.border-strong);
+                    animate border-color { duration: 120ms; }
 
                     HorizontalLayout {
                         padding-left: 12px;
-                        padding-right: 10px;
-                        spacing: 10px;
+                        padding-right: 8px;
+                        spacing: 8px;
                         VerticalLayout {
                             alignment: center;
                             VecIcon {
                                 commands: root.ic-zip;
-                                icon-color: Theme.success;
+                                icon-color: root.restore-zip-text != "" ? Theme.success : Theme.text-dim;
                                 width: 16px;
                                 height: 16px;
                             }
                         }
                         Text {
-                            text: root.restore-zip-text + "  →  " + root.restore-target-text;
-                            color: Theme.text;
+                            text: "Source .zip:";
+                            color: Theme.text-dim;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        Text {
+                            text: root.restore-zip-full-path != "" ? root.restore-zip-full-path : "Drop .zip archive anywhere here or browse...";
+                            color: root.restore-zip-full-path != "" ? Theme.text : Theme.text-dim;
                             font-family: "Cascadia Mono";
                             font-size: 12px;
                             vertical-alignment: center;
                             horizontal-alignment: left;
                             horizontal-stretch: 1;
+                            min-width: 0px;
+                            preferred-width: 0px;
                             overflow: elide;
+                        }
+                        if root.restore-zip-full-path != "" : VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Copy Path";
+                                icon-commands: root.ic-copy;
+                                compact: true;
+                                clicked => { root.copy-text-path(root.restore-zip-full-path); }
+                            }
+                        }
+                        if root.restore-zip-full-path != "" : VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Explorer";
+                                icon-commands: root.ic-external;
+                                compact: true;
+                                clicked => { root.show-in-explorer(root.restore-zip-full-path); }
+                            }
                         }
                         VerticalLayout {
                             alignment: center;
                             EnvButton {
-                                label: "Change Target...";
+                                label: root.restore-zip-text != "" ? "Change .zip..." : "Open .zip...";
+                                active: true;
+                                compact: true;
+                                clicked => { root.open-zip(); }
+                            }
+                        }
+                    }
+                }
+
+                // Row 2: Target Folder Drop / Picker Bar
+                Rectangle {
+                    height: 42px;
+                    border-radius: 11px;
+                    background: root.restore-target-text != "" ? Theme.accent-soft : Theme.surface;
+                    border-width: 1.5px;
+                    border-color: root.is-dragging-over ? Theme.accent : (root.restore-target-text != "" ? Theme.accent-border : Theme.border-strong);
+                    animate border-color { duration: 120ms; }
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 8px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            VecIcon {
+                                commands: root.ic-folder;
+                                icon-color: root.restore-target-text != "" ? Theme.accent : Theme.text-dim;
+                                width: 16px;
+                                height: 16px;
+                            }
+                        }
+                        Text {
+                            text: "Target Dir:";
+                            color: Theme.text-dim;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        Text {
+                            text: root.restore-target-text != "" ? root.restore-target-text : "Drop destination folder anywhere here or choose...";
+                            color: root.restore-target-text != "" ? Theme.text : Theme.text-dim;
+                            font-family: "Cascadia Mono";
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            horizontal-alignment: left;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            preferred-width: 0px;
+                            overflow: elide;
+                        }
+                        if root.restore-target-text != "" : VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Copy Path";
+                                icon-commands: root.ic-copy;
+                                compact: true;
+                                clicked => { root.copy-text-path(root.restore-target-text); }
+                            }
+                        }
+                        if root.restore-target-text != "" : VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Explorer";
+                                icon-commands: root.ic-external;
+                                compact: true;
+                                clicked => { root.show-in-explorer(root.restore-target-text); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            EnvButton {
+                                label: "Choose Target...";
                                 active: true;
                                 compact: true;
                                 clicked => { root.change-restore-target(); }
@@ -779,7 +1122,87 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                HorizontalLayout {
+                // Empty Dropzone when no .zip is loaded yet
+                if root.restore-zip-text == "" : VerticalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: min(620px, root.width - 64px);
+                            min-height: 260px;
+                            border-radius: 16px;
+                            background: root.is-dragging-over ? Theme.accent-soft : Theme.surface;
+                            border-width: 2px;
+                            border-color: root.is-dragging-over ? Theme.accent : Theme.border-strong;
+                            drop-shadow-color: Theme.shadow;
+                            drop-shadow-blur: 18px;
+                            drop-shadow-offset-y: 4px;
+                            animate background { duration: 150ms; }
+                            animate border-color { duration: 150ms; }
+
+                            VerticalLayout {
+                                padding: 28px;
+                                spacing: 16px;
+                                alignment: center;
+                                HorizontalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 56px;
+                                        height: 56px;
+                                        border-radius: 14px;
+                                        background: Theme.success-soft;
+                                        border-width: 1px;
+                                        border-color: Theme.success;
+                                        VecIcon {
+                                            commands: root.ic-zip;
+                                            icon-color: Theme.success;
+                                            width: 26px;
+                                            height: 26px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+                                    }
+                                }
+                                VerticalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: root.is-dragging-over ? "Drop .zip archive or target folder now" : "Drop a .zip archive or target folder anywhere here";
+                                        color: Theme.text;
+                                        font-size: 16px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: "Drop a .zip file to inspect keys  •  Drop a folder to set your restore destination";
+                                        color: Theme.text-dim;
+                                        font-size: 12px;
+                                        horizontal-alignment: center;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    alignment: center;
+                                    EnvButton {
+                                        label: "Open .zip...";
+                                        icon-commands: root.ic-zip;
+                                        primary: true;
+                                        clicked => { root.open-zip(); }
+                                    }
+                                    EnvButton {
+                                        label: "Choose Target Folder...";
+                                        icon-commands: root.ic-folder;
+                                        active: true;
+                                        clicked => { root.change-restore-target(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.restore-zip-text != "" : HorizontalLayout {
                     spacing: 12px;
                     vertical-stretch: 1;
 
@@ -797,30 +1220,53 @@ export component AppWindow inherits Window {
                                 HorizontalLayout {
                                     padding-left: 12px;
                                     padding-right: 10px;
-                                    alignment: space-between;
+                                    spacing: 10px;
                                     Text {
                                         text: root.restore-summary-text;
                                         color: Theme.text-muted;
                                         font-size: 12px;
                                         font-weight: 600;
                                         vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
                                     }
                                     HorizontalLayout {
-                                        spacing: 6px;
+                                        spacing: 4px;
+                                        horizontal-stretch: 0;
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "All";
+                                                label: "All (" + root.restore-items.length + ")";
                                                 compact: true;
+                                                selected: root.restore-select-mode == 1;
                                                 clicked => { root.select-all-restore(true); }
                                             }
                                         }
                                         VerticalLayout {
                                             alignment: center;
                                             EnvButton {
-                                                label: "New Only";
+                                                label: "New (" + root.restore-new-count + ")";
                                                 compact: true;
+                                                selected: root.restore-select-mode == 2;
                                                 clicked => { root.select-new-only-restore(); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            EnvButton {
+                                                label: "Exists (" + root.restore-conflict-count + ")";
+                                                compact: true;
+                                                selected: root.restore-select-mode == 3;
+                                                clicked => { root.select-conflicts-restore(); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            EnvButton {
+                                                label: "None";
+                                                compact: true;
+                                                selected: root.restore-select-mode == 4;
+                                                clicked => { root.select-all-restore(false); }
                                             }
                                         }
                                     }
@@ -850,7 +1296,7 @@ export component AppWindow inherits Window {
                                         HorizontalLayout {
                                             padding-left: 10px;
                                             padding-right: 10px;
-                                            spacing: 8px;
+                                            spacing: 6px;
                                             VerticalLayout {
                                                 alignment: center;
                                                 EnvCheck {
@@ -866,7 +1312,25 @@ export component AppWindow inherits Window {
                                                 vertical-alignment: center;
                                                 horizontal-alignment: left;
                                                 horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                preferred-width: 0px;
                                                 overflow: elide;
+                                            }
+                                            if idx == root.selected-restore-index && item.full-target-path != "" : VerticalLayout {
+                                                alignment: center;
+                                                IconOnlyButton {
+                                                    compact: true;
+                                                    icon-commands: root.ic-copy;
+                                                    clicked => { root.copy-text-path(item.full-target-path); }
+                                                }
+                                            }
+                                            if idx == root.selected-restore-index && item.full-target-path != "" : VerticalLayout {
+                                                alignment: center;
+                                                IconOnlyButton {
+                                                    compact: true;
+                                                    icon-commands: root.ic-folder;
+                                                    clicked => { root.show-in-explorer(item.full-target-path); }
+                                                }
                                             }
                                             VerticalLayout {
                                                 alignment: center;
@@ -905,11 +1369,13 @@ export component AppWindow inherits Window {
 
                         VerticalLayout {
                             padding: 12px;
-                            spacing: 10px;
+                            spacing: 8px;
                             HorizontalLayout {
                                 spacing: 8px;
                                 VerticalLayout {
                                     horizontal-stretch: 1;
+                                    min-width: 0px;
+                                    preferred-width: 0px;
                                     spacing: 2px;
                                     Text { text: "Key Diff Preview (Values Hidden)"; color: Theme.text-dim; font-size: 11px; }
                                     Text {
@@ -918,6 +1384,8 @@ export component AppWindow inherits Window {
                                         font-family: "Cascadia Mono";
                                         font-size: 12px;
                                         font-weight: 600;
+                                        min-width: 0px;
+                                        preferred-width: 0px;
                                         overflow: elide;
                                     }
                                 }
@@ -928,6 +1396,55 @@ export component AppWindow inherits Window {
                                         icon-color: Theme.text-dim;
                                         width: 16px;
                                         height: 16px;
+                                    }
+                                }
+                            }
+
+                            if root.diff-full-path != "" : Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: Theme.card;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 6px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: root.diff-dir-path;
+                                        color: Theme.text-dim;
+                                        font-family: "Cascadia Mono";
+                                        font-size: 10px;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        preferred-width: 0px;
+                                        overflow: elide;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        EnvButton {
+                                            label: "Copy Path";
+                                            compact: true;
+                                            clicked => { root.copy-text-path(root.diff-full-path); }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        EnvButton {
+                                            label: "Copy Dir";
+                                            compact: true;
+                                            clicked => { root.copy-text-path(root.diff-dir-path); }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        EnvButton {
+                                            label: "Explorer";
+                                            icon-commands: root.ic-external;
+                                            compact: true;
+                                            clicked => { root.show-in-explorer(root.diff-full-path); }
+                                        }
                                     }
                                 }
                             }
@@ -984,7 +1501,7 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                HorizontalLayout {
+                if root.restore-zip-text != "" : HorizontalLayout {
                     alignment: space-between;
                     VerticalLayout {
                         alignment: center;
@@ -1044,9 +1561,9 @@ export component AppWindow inherits Window {
                         }
                         HorizontalLayout {
                             spacing: 6px;
-                            VerticalLayout { alignment: center; EnvButton { label: "System"; active: root.theme-mode == 0; compact: true; clicked => { root.set-theme-mode(0); } } }
-                            VerticalLayout { alignment: center; EnvButton { label: "Light"; active: root.theme-mode == 1; compact: true; clicked => { root.set-theme-mode(1); } } }
-                            VerticalLayout { alignment: center; EnvButton { label: "Dark"; active: root.theme-mode == 2; compact: true; clicked => { root.set-theme-mode(2); } } }
+                            VerticalLayout { alignment: center; EnvButton { label: "System"; selected: root.theme-mode == 0; compact: true; clicked => { root.set-theme-mode(0); } } }
+                            VerticalLayout { alignment: center; EnvButton { label: "Light"; selected: root.theme-mode == 1; compact: true; clicked => { root.set-theme-mode(1); } } }
+                            VerticalLayout { alignment: center; EnvButton { label: "Dark"; selected: root.theme-mode == 2; compact: true; clicked => { root.set-theme-mode(2); } } }
                         }
                     }
                 }
@@ -1074,12 +1591,12 @@ export component AppWindow inherits Window {
         // ==================== DISMISSIBLE STATUS FOOTER ====================
         if root.status-message != "" : Rectangle {
             height: 38px;
-            background: Theme.surface;
+            background: root.status-is-error ? Theme.warning-soft : Theme.surface;
             Rectangle {
                 y: 0px;
                 height: 1px;
                 width: 100%;
-                background: Theme.border;
+                background: root.status-is-error ? Theme.warning : Theme.border;
             }
             HorizontalLayout {
                 padding-left: 16px;
@@ -1087,17 +1604,19 @@ export component AppWindow inherits Window {
                 alignment: space-between;
                 Text {
                     text: root.status-message;
-                    color: Theme.success;
+                    color: root.status-is-error ? Theme.warning : Theme.success;
                     font-size: 12px;
                     font-weight: 500;
                     vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
                 }
                 VerticalLayout {
                     alignment: center;
                     EnvButton {
                         label: "Dismiss";
                         compact: true;
-                        clicked => { root.status-message = ""; }
+                        clicked => { root.status-message = ""; root.status-is-error = false; }
                     }
                 }
             }

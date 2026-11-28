@@ -14,11 +14,12 @@ export global Theme {
     out property <color> text-dim: dark-mode ? #b4b4bd : #3f3f46;
     out property <color> code-bg: dark-mode ? #0c0c10 : #f8fafc;
 
-    out property <color> accent: dark-mode ? #818cf8 : #4338ca;
+    out property <color> accent: dark-mode ? #a5b4fc : #3730a3;
     out property <color> accent-soft: dark-mode ? #1e1b4b : #eef2ff;
-    out property <color> accent-border: dark-mode ? #4f46e5 : #6366f1;
+    out property <color> accent-border: dark-mode ? #6366f1 : #4f46e5;
     out property <color> btn-primary: #4338ca;
     out property <color> btn-primary-hover: #4f46e5;
+    out property <color> btn-primary-pressed: #312e81;
 
     out property <color> success: dark-mode ? #34d399 : #047857;
     out property <color> success-soft: dark-mode ? #064e3b : #ecfdf5;
@@ -46,22 +47,27 @@ export component EnvButton inherits Rectangle {
     in property <string> icon-commands: "";
     in property <bool> primary: false;
     in property <bool> active: false;
+    in property <bool> selected: false;
     in property <bool> compact: false;
     callback clicked();
 
     height: compact ? 30px : 38px;
     horizontal-stretch: 0;
     border-radius: compact ? 8px : 10px;
-    background: primary ? (ta.pressed ? #3730a3 : (ta.has-hover ? Theme.btn-primary-hover : Theme.btn-primary))
-              : active ? (ta.has-hover ? Theme.hover : Theme.card)
-              : (ta.has-hover ? Theme.hover : transparent);
-    border-width: primary ? 0px : 1px;
-    border-color: active ? Theme.border-strong : Theme.border;
+    background: primary ? (ta.pressed ? Theme.btn-primary-pressed : (ta.has-hover ? Theme.btn-primary-hover : Theme.btn-primary))
+              : selected ? (ta.pressed ? Theme.hover : (ta.has-hover ? Theme.card : Theme.accent-soft))
+              : active ? (ta.pressed ? Theme.border : (ta.has-hover ? Theme.hover : Theme.card))
+              : (ta.pressed ? Theme.card : (ta.has-hover ? Theme.hover : transparent));
+    border-width: primary ? 0px : (selected ? 1.5px : 1px);
+    border-color: ta.pressed ? Theme.accent-border
+                : selected ? Theme.accent-border
+                : active ? Theme.border-strong
+                : Theme.border;
     drop-shadow-color: primary ? #4338ca44 : transparent;
     drop-shadow-blur: primary ? 10px : 0px;
     drop-shadow-offset-y: primary ? 2px : 0px;
-    animate background { duration: 120ms; easing: ease-out; }
-    animate border-color { duration: 120ms; easing: ease-out; }
+    animate background { duration: 90ms; easing: ease-out; }
+    animate border-color { duration: 90ms; easing: ease-out; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -71,20 +77,21 @@ export component EnvButton inherits Rectangle {
     HorizontalLayout {
         padding-left: compact ? 10px : 14px;
         padding-right: compact ? 10px : 14px;
+        padding-top: ta.pressed ? 1px : 0px;
         spacing: 7px;
         alignment: center;
         if root.icon-commands != "" : VerticalLayout {
             alignment: center;
             VecIcon {
                 commands: root.icon-commands;
-                icon-color: root.primary ? #ffffff : Theme.text-muted;
+                icon-color: root.primary ? #ffffff : (root.selected ? Theme.accent : Theme.text-muted);
                 width: 14px;
                 height: 14px;
             }
         }
         Text {
             text: root.label;
-            color: root.primary ? #ffffff : (root.active ? Theme.text : Theme.text-muted);
+            color: root.primary ? #ffffff : (root.selected ? Theme.accent : (root.active ? Theme.text : Theme.text-muted));
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;
@@ -92,18 +99,77 @@ export component EnvButton inherits Rectangle {
     }
 }
 
+export component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <int> count: -1;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 28px;
+    horizontal-stretch: 0;
+    border-radius: 14px;
+    background: selected ? (chip-ta.pressed ? Theme.hover : (chip-ta.has-hover ? Theme.card : Theme.accent-soft))
+              : (chip-ta.pressed ? Theme.card : (chip-ta.has-hover ? Theme.hover : Theme.surface));
+    border-width: selected ? 1.5px : 1px;
+    border-color: chip-ta.pressed ? Theme.accent-border : (selected ? Theme.accent-border : Theme.border);
+    animate background { duration: 90ms; easing: ease-out; }
+    animate border-color { duration: 90ms; easing: ease-out; }
+
+    chip-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.selected ? Theme.accent : Theme.text-muted;
+            font-family: "Cascadia Mono";
+            font-size: 11px;
+            font-weight: root.selected ? 700 : 500;
+            vertical-alignment: center;
+        }
+        if root.count >= 0 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 18px;
+                border-radius: 9px;
+                background: root.selected ? Theme.btn-primary : Theme.card;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: "" + root.count;
+                        color: root.selected ? #ffffff : Theme.text-dim;
+                        font-family: "Cascadia Mono";
+                        font-size: 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component IconOnlyButton inherits Rectangle {
     in property <string> icon-commands;
     in property <bool> active: false;
+    in property <bool> compact: false;
     callback clicked();
 
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
-    background: active ? Theme.card : (ta.has-hover ? Theme.hover : transparent);
-    border-width: active ? 1px : 0px;
-    border-color: Theme.border-strong;
-    animate background { duration: 120ms; }
+    width: compact ? 26px : 34px;
+    height: compact ? 26px : 34px;
+    horizontal-stretch: 0;
+    border-radius: compact ? 7px : 9px;
+    background: ta.pressed ? Theme.border : (active ? Theme.card : (ta.has-hover ? Theme.hover : transparent));
+    border-width: (active || ta.pressed) ? 1px : 0px;
+    border-color: ta.pressed ? Theme.accent-border : Theme.border-strong;
+    animate background { duration: 90ms; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -113,8 +179,8 @@ export component IconOnlyButton inherits Rectangle {
     VecIcon {
         commands: root.icon-commands;
         icon-color: root.active ? Theme.text : Theme.text-muted;
-        width: 16px;
-        height: 16px;
+        width: root.compact ? 13px : 16px;
+        height: root.compact ? 13px : 16px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
     }

@@ -1,11 +1,12 @@
 use envori::core::{
-    build_tree_lines, format_bytes, inspect_zip_for_restore, pack_env_files, parse_peek_lines,
-    scan_env_files, DiffKind,
+    build_pack_filter_chips, build_tree_lines, format_bytes, inspect_zip_for_restore,
+    pack_env_files, parse_peek_lines, scan_env_files, DiffKind,
 };
-use envori::{AppWindow, DiffItem, PackItem, PeekLineItem, RestoreItem, Theme};
+use envori::platform::{clean_display_path, clean_parent_dir};
+use envori::{AppWindow, DiffItem, FilterChipItem, PackItem, PeekLineItem, RestoreItem, Theme};
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 fn save_snapshot(ui: &AppWindow, out_dir: &Path, name: &str) {
@@ -20,6 +21,30 @@ fn save_snapshot(ui: &AppWindow, out_dir: &Path, name: &str) {
 
 fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<String>) {
     let entries = scan_env_files(dir, false).expect("scan_env_files failed");
+    let (env_specs, repo_specs) = build_pack_filter_chips(&entries, false);
+    ui.set_pack_env_chips(ModelRc::new(VecModel::from(
+        env_specs
+            .into_iter()
+            .map(|c| FilterChipItem {
+                active: c.id == "all",
+                id: c.id.into(),
+                label: c.label.into(),
+                count: c.count as i32,
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_pack_repo_chips(ModelRc::new(VecModel::from(
+        repo_specs
+            .into_iter()
+            .map(|c| FilterChipItem {
+                active: c.id == "all",
+                id: c.id.into(),
+                label: c.label.into(),
+                count: c.count as i32,
+            })
+            .collect::<Vec<_>>(),
+    )));
+
     let total_size: u64 = entries.iter().map(|e| e.size_bytes).sum();
     let items: Vec<PackItem> = entries
         .iter()
@@ -29,12 +54,14 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
             repo_group: e.repo_group.clone().into(),
             env_tag: e.env_tag.clone().into(),
             size_label: format_bytes(e.size_bytes).into(),
+            full_path: clean_display_path(&e.full_path).into(),
+            dir_path: clean_parent_dir(&e.full_path).into(),
             checked: true,
         })
         .collect();
     let count = items.len();
     let selected_paths: Vec<String> = entries.iter().map(|e| e.relative_path.clone()).collect();
-    ui.set_source_dir_text(dir.display().to_string().into());
+    ui.set_source_dir_text(clean_display_path(dir).into());
     ui.set_output_zip_name(zip_name.into());
     ui.set_pack_items(ModelRc::new(VecModel::from(items)));
     ui.set_pack_selected_count(count as i32);
@@ -42,6 +69,8 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
     ui.set_selected_pack_index(0);
     if let Some(first) = entries.first() {
         ui.set_peek_filename(first.relative_path.clone().into());
+        ui.set_peek_full_path(clean_display_path(&first.full_path).into());
+        ui.set_peek_dir_path(clean_parent_dir(&first.full_path).into());
         let peek: Vec<PeekLineItem> = parse_peek_lines(&first.full_path, true)
             .into_iter()
             .map(|l| PeekLineItem {
@@ -57,6 +86,12 @@ fn load_pack_view(ui: &AppWindow, dir: &Path, zip_name: &str) -> (usize, Vec<Str
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "project".to_string());
+    let sample_zip = dir
+        .parent()
+        .unwrap_or(dir)
+        .join(format!("{}.zip", zip_name));
+    ui.set_last_zip_path(clean_display_path(&sample_zip).into());
+    ui.set_last_zip_dir(clean_parent_dir(&sample_zip).into());
     ui.set_last_zip_summary(
         format!(
             "{}.zip  •  {} file(s)  •  {}",
@@ -82,10 +117,18 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
     let new_count = rentries.len() - conflict_count;
     let ritems: Vec<RestoreItem> = rentries
         .iter()
-        .map(|e| RestoreItem {
-            relative_path: e.relative_path.clone().into(),
-            exists: e.exists,
-            checked: true,
+        .map(|e| {
+            let mut dest = target_dir.to_path_buf();
+            for seg in e.relative_path.split('/') {
+                dest.push(seg);
+            }
+            RestoreItem {
+                relative_path: e.relative_path.clone().into(),
+                full_target_path: clean_display_path(&dest).into(),
+                dir_target_path: clean_parent_dir(&dest).into(),
+                exists: e.exists,
+                checked: true,
+            }
         })
         .collect();
     let rcount = ritems.len();
@@ -97,8 +140,13 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
             .into_owned()
             .into(),
     );
-    ui.set_restore_target_text(target_dir.display().to_string().into());
+    ui.set_restore_zip_full_path(clean_display_path(zip_path).into());
+    ui.set_restore_zip_dir(clean_parent_dir(zip_path).into());
+    ui.set_restore_target_text(clean_display_path(target_dir).into());
     ui.set_restore_items(ModelRc::new(VecModel::from(ritems)));
+    ui.set_restore_select_mode(1);
+    ui.set_restore_new_count(new_count as i32);
+    ui.set_restore_conflict_count(conflict_count as i32);
     ui.set_restore_selected_count(rcount as i32);
     ui.set_restore_summary_text(
         format!("{} New  •  {} Conflict", new_count, conflict_count).into(),
@@ -106,6 +154,12 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
     ui.set_selected_restore_index(0);
     if let Some(first) = rentries.first() {
         ui.set_diff_filename(first.relative_path.clone().into());
+        let mut dest = target_dir.to_path_buf();
+        for seg in first.relative_path.split('/') {
+            dest.push(seg);
+        }
+        ui.set_diff_full_path(clean_display_path(&dest).into());
+        ui.set_diff_dir_path(clean_parent_dir(&dest).into());
         let diffs: Vec<DiffItem> = first
             .diff_lines
             .iter()
@@ -126,7 +180,7 @@ fn load_restore_view(ui: &AppWindow, zip_path: &Path, target_dir: &Path) {
 fn main() -> Result<(), slint::PlatformError> {
     std::env::set_var("SLINT_BACKEND", "winit-software");
 
-    let out_dir = PathBuf::from(
+    let out_dir = std::path::PathBuf::from(
         r"C:\Users\FOXTE\.gemini\antigravity\brain\2954e272-7d02-4f0b-8564-da53e4c4da51\scratch",
     );
     fs::create_dir_all(&out_dir).unwrap();
@@ -143,8 +197,12 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_active_screen(0);
         save_snapshot(&ui, &out_dir, "01_home_dark");
 
-        // 2. Load real example-project -> Pack Dark
-        let example_dir = PathBuf::from(r"c:\Users\FOXTE\เดสก์ท็อป\example-project");
+        // 2. Empty Restore Dropzone Dark
+        ui.set_active_screen(3);
+        save_snapshot(&ui, &out_dir, "02_restore_empty_dark");
+
+        // 3. Load example-project -> Pack Dark (with Env + Repo filter chips)
+        let example_dir = std::path::PathBuf::from(r"c:\Users\FOXTE\เดสก์ท็อป\example-project");
         let tmp_root = std::env::temp_dir().join("envori-preview-tmp");
         let _ = fs::remove_dir_all(&tmp_root);
         fs::create_dir_all(&tmp_root).unwrap();
@@ -154,23 +212,14 @@ fn main() -> Result<(), slint::PlatformError> {
         pack_env_files(&example_dir, &ex_paths, &ex_zip).expect("pack example failed");
 
         ui.set_active_screen(1);
-        save_snapshot(&ui, &out_dir, "02_pack_dark");
+        save_snapshot(&ui, &out_dir, "03_pack_dark");
 
-        // 3. Success Dark
+        // 4. Success / Created Dark
         ui.set_status_message("".into());
         ui.set_active_screen(2);
-        save_snapshot(&ui, &out_dir, "03_success_dark");
+        save_snapshot(&ui, &out_dir, "04_success_dark");
 
-        // 4. Restore Dark (example-project)
-        load_restore_view(&ui, &ex_zip, &example_dir);
-        ui.set_active_screen(3);
-        save_snapshot(&ui, &out_dir, "04_restore_dark");
-
-        // 5. Settings Dark
-        ui.set_active_screen(4);
-        save_snapshot(&ui, &out_dir, "05_settings_dark");
-
-        // 6. Populated sample -> Pack Light + Restore Dark
+        // 5. Populated Restore Dark + Pack Light
         let pop_src = tmp_root.join("monorepo-app");
         let pop_target = tmp_root.join("monorepo-target");
         fs::create_dir_all(pop_src.join("apps/api")).unwrap();
@@ -200,14 +249,18 @@ fn main() -> Result<(), slint::PlatformError> {
         Theme::get(&ui).set_dark_mode(false);
         ui.set_theme_mode(1);
         ui.set_active_screen(1);
-        save_snapshot(&ui, &out_dir, "06_pack_light");
+        save_snapshot(&ui, &out_dir, "05_pack_light");
 
         Theme::get(&ui).set_dark_mode(true);
         ui.set_theme_mode(2);
         load_restore_view(&ui, &pop_zip, &pop_target);
-        ui.set_status_message("".into());
+        ui.set_status_message("Selected all 2 file(s) for restore".into());
         ui.set_active_screen(3);
-        save_snapshot(&ui, &out_dir, "07_restore_populated_dark");
+        save_snapshot(&ui, &out_dir, "06_restore_populated_dark");
+
+        ui.set_status_message("".into());
+        ui.set_active_screen(4);
+        save_snapshot(&ui, &out_dir, "07_settings_dark");
 
         let _ = fs::remove_dir_all(&tmp_root);
         let _ = slint::quit_event_loop();

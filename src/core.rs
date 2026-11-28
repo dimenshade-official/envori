@@ -187,6 +187,84 @@ pub fn format_bytes(bytes: u64) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilterChipSpec {
+    pub id: String,
+    pub label: String,
+    pub count: usize,
+}
+
+pub fn format_env_tag_label(tag: &str) -> String {
+    match tag {
+        "all" => "All".to_string(),
+        "base" => ".env".to_string(),
+        other => format!(".{}", other),
+    }
+}
+
+fn env_tag_rank(tag: &str) -> (u8, String) {
+    let rank = match tag {
+        "base" => 0,
+        "local" => 1,
+        "dev" | "development" => 2,
+        "sit" => 3,
+        "uat" => 4,
+        "staging" => 5,
+        "prod" | "production" => 6,
+        "example" => 99,
+        _ => 50,
+    };
+    (rank, tag.to_string())
+}
+
+pub fn build_pack_filter_chips(
+    entries: &[EnvEntry],
+    hide_example: bool,
+) -> (Vec<FilterChipSpec>, Vec<FilterChipSpec>) {
+    let mut env_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut repo_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut total = 0usize;
+
+    for e in entries {
+        if hide_example && e.env_tag == "example" {
+            continue;
+        }
+        total += 1;
+        *env_counts.entry(e.env_tag.clone()).or_insert(0) += 1;
+        *repo_counts.entry(e.repo_group.clone()).or_insert(0) += 1;
+    }
+
+    let mut env_chips = vec![FilterChipSpec {
+        id: "all".to_string(),
+        label: "All".to_string(),
+        count: total,
+    }];
+    let mut env_tags: Vec<(String, usize)> = env_counts.into_iter().collect();
+    env_tags.sort_by_key(|(tag, _)| env_tag_rank(tag));
+    for (tag, count) in env_tags {
+        env_chips.push(FilterChipSpec {
+            label: format_env_tag_label(&tag),
+            id: tag,
+            count,
+        });
+    }
+
+    let mut repo_chips = vec![FilterChipSpec {
+        id: "all".to_string(),
+        label: "All Repos".to_string(),
+        count: total,
+    }];
+    for (repo, count) in repo_counts {
+        repo_chips.push(FilterChipSpec {
+            id: repo.clone(),
+            label: repo,
+            count,
+        });
+    }
+
+    (env_chips, repo_chips)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PeekEntry {
     pub key: String,
     pub value: String,
@@ -606,6 +684,34 @@ mod tests {
         assert_eq!(extract_env_tag(".env.local"), "local");
         assert_eq!(extract_env_tag(".dev.env"), "dev");
         assert_eq!(extract_env_tag(".env.example"), "example");
+
+        let sample = vec![
+            EnvEntry {
+                relative_path: "api/.env".into(),
+                display_name: ".env".into(),
+                repo_group: "api".into(),
+                env_tag: "base".into(),
+                size_bytes: 10,
+                full_path: PathBuf::from("api/.env"),
+            },
+            EnvEntry {
+                relative_path: "api/.env.example".into(),
+                display_name: ".env.example".into(),
+                repo_group: "api".into(),
+                env_tag: "example".into(),
+                size_bytes: 10,
+                full_path: PathBuf::from("api/.env.example"),
+            },
+        ];
+        let (env_all, repo_all) = build_pack_filter_chips(&sample, false);
+        assert_eq!(env_all[0].count, 2);
+        assert_eq!(env_all[1].label, ".env");
+        assert_eq!(env_all[2].label, ".example");
+        assert_eq!(repo_all[1].label, "api");
+
+        let (env_no_ex, _) = build_pack_filter_chips(&sample, true);
+        assert_eq!(env_no_ex.len(), 2);
+        assert_eq!(env_no_ex[0].count, 1);
     }
 
     #[test]

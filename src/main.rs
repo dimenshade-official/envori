@@ -1,16 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use envori::core::{
-    build_tree_lines, format_bytes, inspect_zip_for_restore, pack_env_files, parse_peek_lines,
-    restore_env_files, scan_env_files, DiffKind, EnvEntry, RestoreEntry,
+    build_pack_filter_chips, build_tree_lines, format_bytes, inspect_zip_for_restore,
+    pack_env_files, parse_peek_lines, restore_env_files, scan_env_files, DiffKind, EnvEntry,
+    FilterChipSpec, RestoreEntry,
 };
-use envori::{AppWindow, DiffItem, PackItem, PeekLineItem, RestoreItem, Theme};
+use envori::platform::{
+    clean_display_path, clean_parent_dir, copy_file_to_clipboard, copy_text_to_clipboard,
+    open_in_explorer,
+};
+use envori::{AppWindow, DiffItem, FilterChipItem, PackItem, PeekLineItem, RestoreItem, Theme};
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Global, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::path::PathBuf;
-#[cfg(target_os = "windows")]
-use std::process::Command;
 use std::rc::Rc;
 
 #[derive(Default)]
@@ -46,6 +49,24 @@ fn is_system_dark_mode() -> bool {
     true
 }
 
+fn set_status(ui: &AppWindow, msg: impl Into<String>, is_error: bool) {
+    ui.set_status_is_error(is_error);
+    ui.set_status_message(msg.into().into());
+}
+
+fn specs_to_chips(specs: &[FilterChipSpec], active_id: &str) -> ModelRc<FilterChipItem> {
+    let items: Vec<FilterChipItem> = specs
+        .iter()
+        .map(|s| FilterChipItem {
+            id: s.id.clone().into(),
+            label: s.label.clone().into(),
+            count: s.count as i32,
+            active: s.id == active_id,
+        })
+        .collect();
+    ModelRc::new(VecModel::from(items))
+}
+
 fn load_folder_into_pack(ui: &AppWindow, state: &mut AppState, folder: PathBuf) {
     match scan_env_files(&folder, false) {
         Ok(entries) => {
@@ -58,50 +79,67 @@ fn load_folder_into_pack(ui: &AppWindow, state: &mut AppState, folder: PathBuf) 
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "project".to_string());
-            ui.set_source_dir_text(folder.display().to_string().into());
+            ui.set_source_dir_text(clean_display_path(&folder).into());
             ui.set_output_zip_name(format!("{}-envs", proj_name).into());
+            ui.set_search_query("".into());
+            ui.set_active_env_filter("all".into());
+            ui.set_active_repo_filter("all".into());
             ui.set_selected_pack_index(0);
             refresh_pack_model(ui, state);
             ui.set_active_screen(1);
-            ui.set_status_message(format!("Loaded {} .env file(s)", count).into());
+            set_status(ui, format!("Loaded {} .env file(s)", count), false);
         }
-        Err(err) => ui.set_status_message(err.into()),
+        Err(err) => set_status(ui, err, true),
     }
 }
 
-fn load_zip_into_restore(ui: &AppWindow, state: &mut AppState, zip_path: PathBuf) {
-    let target_dir = state
-        .restore_target_dir
+fn inspect_and_apply_restore(
+    ui: &AppWindow,
+    state: &mut AppState,
+    zip_path: PathBuf,
+    explicit_target: Option<PathBuf>,
+) {
+    let initial_target = explicit_target
         .clone()
+        .or_else(|| state.restore_target_dir.clone())
         .or_else(|| zip_path.parent().map(|p| p.to_path_buf()));
 
-    match inspect_zip_for_restore(&zip_path, target_dir.as_deref()) {
+    match inspect_zip_for_restore(&zip_path, initial_target.as_deref()) {
         Ok((manifest, entries)) => {
-            let count = entries.len();
-            // Auto-match subfolder if project_name exists next to the zip
-            let matched_target = if let (Some(mf), Some(parent)) = (&manifest, zip_path.parent()) {
-                let candidate = parent.join(&mf.project_name);
-                if candidate.is_dir() {
-                    Some(candidate)
+            let mut count = entries.len();
+            // Auto-match subfolder only if user has NOT explicitly chosen/set a target folder yet.
+            let final_target = if explicit_target.is_none() && state.restore_target_dir.is_none() {
+                if let (Some(mf), Some(parent)) = (&manifest, zip_path.parent()) {
+                    let candidate = parent.join(&mf.project_name);
+                    if candidate.is_dir() {
+                        Some(candidate)
+                    } else {
+                        initial_target
+                    }
                 } else {
-                    target_dir
+                    initial_target
                 }
             } else {
-                target_dir
+                initial_target
             };
 
-            let entries = if let Some(ref t) = matched_target {
-                inspect_zip_for_restore(&zip_path, Some(t))
-                    .map(|(_, e)| e)
-                    .unwrap_or(entries)
+            let final_entries = if let Some(ref t) = final_target {
+                match inspect_zip_for_restore(&zip_path, Some(t)) {
+                    Ok((_, updated)) => {
+                        count = updated.len();
+                        updated
+                    }
+                    Err(_) => entries,
+                }
             } else {
                 entries
             };
 
             state.restore_checked = vec![true; count];
-            state.restore_entries = entries;
+            state.restore_entries = final_entries;
             state.restore_zip_path = Some(zip_path.clone());
-            state.restore_target_dir = matched_target.clone();
+            state.restore_target_dir = final_target.clone();
+
             ui.set_restore_zip_text(
                 zip_path
                     .file_name()
@@ -109,26 +147,73 @@ fn load_zip_into_restore(ui: &AppWindow, state: &mut AppState, zip_path: PathBuf
                     .unwrap_or_default()
                     .into(),
             );
+            ui.set_restore_zip_full_path(clean_display_path(&zip_path).into());
+            ui.set_restore_zip_dir(clean_parent_dir(&zip_path).into());
             ui.set_restore_target_text(
-                matched_target
-                    .map(|p| p.display().to_string())
+                final_target
+                    .as_deref()
+                    .map(clean_display_path)
                     .unwrap_or_default()
                     .into(),
             );
+            ui.set_restore_select_mode(1);
             ui.set_selected_restore_index(0);
             refresh_restore_model(ui, state);
             ui.set_active_screen(3);
-            ui.set_status_message(
-                format!("Opened {} ({} files)", ui.get_restore_zip_text(), count).into(),
+            set_status(
+                ui,
+                format!("Opened {} ({} files)", ui.get_restore_zip_text(), count),
+                false,
             );
         }
-        Err(err) => ui.set_status_message(err.into()),
+        Err(err) => set_status(ui, err, true),
+    }
+}
+
+fn load_zip_into_restore(ui: &AppWindow, state: &mut AppState, zip_path: PathBuf) {
+    let existing = state.restore_target_dir.clone();
+    inspect_and_apply_restore(ui, state, zip_path, existing);
+}
+
+fn set_restore_target_folder(ui: &AppWindow, state: &mut AppState, target: PathBuf) {
+    let display = clean_display_path(&target);
+    state.restore_target_dir = Some(target.clone());
+    ui.set_restore_target_text(display.clone().into());
+
+    if let Some(zip_path) = state.restore_zip_path.clone() {
+        inspect_and_apply_restore(ui, state, zip_path, Some(target));
+        set_status(ui, format!("Updated restore target: {}", display), false);
+    } else {
+        ui.set_active_screen(3);
+        set_status(
+            ui,
+            format!(
+                "Restore target set to {} — now drop or open a .zip archive",
+                display
+            ),
+            false,
+        );
     }
 }
 
 fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
     let query = ui.get_search_query().to_string().to_ascii_lowercase();
     let hide_example = ui.get_hide_example();
+    let (env_specs, repo_specs) = build_pack_filter_chips(&state.all_pack_entries, hide_example);
+
+    let mut active_env = ui.get_active_env_filter().to_string();
+    if !env_specs.iter().any(|c| c.id == active_env) {
+        active_env = "all".to_string();
+        ui.set_active_env_filter("all".into());
+    }
+    let mut active_repo = ui.get_active_repo_filter().to_string();
+    if !repo_specs.iter().any(|c| c.id == active_repo) {
+        active_repo = "all".to_string();
+        ui.set_active_repo_filter("all".into());
+    }
+
+    ui.set_pack_env_chips(specs_to_chips(&env_specs, &active_env));
+    ui.set_pack_repo_chips(specs_to_chips(&repo_specs, &active_repo));
 
     state.visible_indices.clear();
     let mut items = Vec::new();
@@ -136,6 +221,12 @@ fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
 
     for (idx, entry) in state.all_pack_entries.iter().enumerate() {
         if hide_example && entry.env_tag == "example" {
+            continue;
+        }
+        if active_env != "all" && entry.env_tag != active_env {
+            continue;
+        }
+        if active_repo != "all" && entry.repo_group != active_repo {
             continue;
         }
         if !query.is_empty() && !entry.relative_path.to_ascii_lowercase().contains(&query) {
@@ -152,6 +243,8 @@ fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
             repo_group: entry.repo_group.clone().into(),
             env_tag: entry.env_tag.clone().into(),
             size_label: format_bytes(entry.size_bytes).into(),
+            full_path: clean_display_path(&entry.full_path).into(),
+            dir_path: clean_parent_dir(&entry.full_path).into(),
             checked,
         });
     }
@@ -175,6 +268,8 @@ fn refresh_pack_model(ui: &AppWindow, state: &mut AppState) {
     } else {
         ui.set_selected_pack_index(-1);
         ui.set_peek_filename("No matching files".into());
+        ui.set_peek_full_path("".into());
+        ui.set_peek_dir_path("".into());
         ui.set_peek_lines(ModelRc::new(VecModel::from(Vec::<PeekLineItem>::new())));
     }
 }
@@ -187,6 +282,8 @@ fn update_peek(ui: &AppWindow, state: &AppState, visible_row: usize) {
         return;
     };
     ui.set_peek_filename(entry.relative_path.clone().into());
+    ui.set_peek_full_path(clean_display_path(&entry.full_path).into());
+    ui.set_peek_dir_path(clean_parent_dir(&entry.full_path).into());
     let lines: Vec<PeekLineItem> = parse_peek_lines(&entry.full_path, ui.get_mask_secrets())
         .into_iter()
         .map(|l| PeekLineItem {
@@ -215,8 +312,20 @@ fn refresh_restore_model(ui: &AppWindow, state: &AppState) {
         if checked {
             selected_count += 1;
         }
+        let (full_target_path, dir_target_path) = if let Some(base) = &state.restore_target_dir {
+            let mut dest = base.clone();
+            for seg in entry.relative_path.split('/') {
+                dest.push(seg);
+            }
+            (clean_display_path(&dest), clean_parent_dir(&dest))
+        } else {
+            (String::new(), String::new())
+        };
+
         items.push(RestoreItem {
             relative_path: entry.relative_path.clone().into(),
+            full_target_path: full_target_path.into(),
+            dir_target_path: dir_target_path.into(),
             exists: entry.exists,
             checked,
         });
@@ -224,6 +333,8 @@ fn refresh_restore_model(ui: &AppWindow, state: &AppState) {
 
     ui.set_restore_items(ModelRc::new(VecModel::from(items)));
     ui.set_restore_selected_count(selected_count as i32);
+    ui.set_restore_new_count(new_count as i32);
+    ui.set_restore_conflict_count(conflict_count as i32);
     ui.set_restore_summary_text(
         format!("{} New  •  {} Conflict", new_count, conflict_count).into(),
     );
@@ -240,6 +351,8 @@ fn refresh_restore_model(ui: &AppWindow, state: &AppState) {
     } else {
         ui.set_selected_restore_index(-1);
         ui.set_diff_filename("".into());
+        ui.set_diff_full_path("".into());
+        ui.set_diff_dir_path("".into());
         ui.set_diff_items(ModelRc::new(VecModel::from(Vec::<DiffItem>::new())));
     }
 }
@@ -249,6 +362,17 @@ fn update_diff_preview(ui: &AppWindow, state: &AppState, row: usize) {
         return;
     };
     ui.set_diff_filename(entry.relative_path.clone().into());
+    if let Some(base) = &state.restore_target_dir {
+        let mut dest = base.clone();
+        for seg in entry.relative_path.split('/') {
+            dest.push(seg);
+        }
+        ui.set_diff_full_path(clean_display_path(&dest).into());
+        ui.set_diff_dir_path(clean_parent_dir(&dest).into());
+    } else {
+        ui.set_diff_full_path("".into());
+        ui.set_diff_dir_path("".into());
+    }
     let diffs: Vec<DiffItem> = entry
         .diff_lines
         .iter()
@@ -280,7 +404,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Detect Windows System Theme on startup
     Theme::get(&ui).set_dark_mode(is_system_dark_mode());
 
-    // Optional CLI startup path: `envori.exe <folder-or-zip>` (supports Explorer "Open with" / drop onto exe)
+    // Optional CLI startup path: `envori.exe <folder-or-zip>`
     if let Some(startup_arg) = std::env::args().skip(1).find(|a| !a.starts_with('-')) {
         let p = PathBuf::from(&startup_arg);
         let mut st = state.borrow_mut();
@@ -291,7 +415,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
-    // OS Native Drag-and-Drop via winit window events
+    // Context-aware OS Native Drag-and-Drop via winit window events
     {
         let ui_weak = ui.as_weak();
         let state = Rc::clone(&state);
@@ -312,18 +436,21 @@ fn main() -> Result<(), slint::PlatformError> {
                 winit::event::WindowEvent::DroppedFile(path) => {
                     if let Some(ui) = ui_weak.upgrade() {
                         ui.set_is_dragging_over(false);
+                        let on_restore = ui.get_active_screen() == 3;
                         let mut st = state.borrow_mut();
                         if path.is_dir() {
-                            load_folder_into_pack(&ui, &mut st, path.clone());
+                            if on_restore {
+                                set_restore_target_folder(&ui, &mut st, path.clone());
+                            } else {
+                                load_folder_into_pack(&ui, &mut st, path.clone());
+                            }
                         } else if path
                             .extension()
                             .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
                         {
                             load_zip_into_restore(&ui, &mut st, path.clone());
                         } else {
-                            ui.set_status_message(
-                                "Please drop a project folder or a .zip file".into(),
-                            );
+                            set_status(&ui, "Please drop a project folder or a .zip archive", true);
                         }
                     }
                     EventResult::Propagate
@@ -351,6 +478,60 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return };
             let mut st = state.borrow_mut();
             refresh_pack_model(&ui, &mut st);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_select_env_filter(move |tag| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let next = tag.to_string();
+            let cur = ui.get_active_env_filter().to_string();
+            let resolved = if next != "all" && cur == next {
+                "all".to_string()
+            } else {
+                next
+            };
+            ui.set_active_env_filter(resolved.into());
+            ui.set_selected_pack_index(0);
+            let mut st = state.borrow_mut();
+            refresh_pack_model(&ui, &mut st);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_select_repo_filter(move |repo| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let next = repo.to_string();
+            let cur = ui.get_active_repo_filter().to_string();
+            let resolved = if next != "all" && cur == next {
+                "all".to_string()
+            } else {
+                next
+            };
+            ui.set_active_repo_filter(resolved.into());
+            ui.set_selected_pack_index(0);
+            let mut st = state.borrow_mut();
+            refresh_pack_model(&ui, &mut st);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_reset_pack_filters(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            ui.set_search_query("".into());
+            ui.set_hide_example(false);
+            ui.set_active_env_filter("all".into());
+            ui.set_active_repo_filter("all".into());
+            ui.set_selected_pack_index(0);
+            let mut st = state.borrow_mut();
+            refresh_pack_model(&ui, &mut st);
+            set_status(&ui, "Cleared all pack filters", false);
         });
     }
 
@@ -387,12 +568,22 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return };
             let mut st = state.borrow_mut();
             let indices = st.visible_indices.clone();
+            let vis_len = indices.len();
             for idx in indices {
                 if let Some(flag) = st.pack_checked.get_mut(idx) {
                     *flag = val;
                 }
             }
             refresh_pack_model(&ui, &mut st);
+            set_status(
+                &ui,
+                if val {
+                    format!("Selected {} visible .env file(s)", vis_len)
+                } else {
+                    "Cleared visible selection".to_string()
+                },
+                false,
+            );
         });
     }
 
@@ -448,8 +639,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 Ok(manifest) => {
                     let size = std::fs::metadata(&output_zip).map(|m| m.len()).unwrap_or(0);
                     let tree = build_tree_lines(&selected, &manifest.project_name).join("\n");
-                    st.last_zip_path = Some(output_zip.clone());
-                    ui.set_last_zip_path(output_zip.display().to_string().into());
+                    let clean_zip = clean_display_path(&output_zip);
+                    let clean_dir = clean_parent_dir(&output_zip);
+                    st.last_zip_path = Some(output_zip);
+                    ui.set_last_zip_path(clean_zip.clone().into());
+                    ui.set_last_zip_dir(clean_dir.into());
                     ui.set_last_zip_summary(
                         format!(
                             "{}  •  {} file(s)  •  {}",
@@ -461,9 +655,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     );
                     ui.set_last_tree_preview(tree.into());
                     ui.set_active_screen(2);
-                    ui.set_status_message(format!("Saved {}", output_zip.display()).into());
+                    set_status(&ui, format!("Saved {}", clean_zip), false);
                 }
-                Err(err) => ui.set_status_message(err.into()),
+                Err(err) => set_status(&ui, err, true),
             }
         });
     }
@@ -474,40 +668,56 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_copy_zip_file(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             let st = state.borrow();
-            if let Some(zip_path) = &st.last_zip_path {
-                #[cfg(target_os = "windows")]
-                {
-                    let escaped = zip_path.display().to_string().replace('\'', "''");
-                    let _ = Command::new("powershell")
-                        .args([
-                            "-NoProfile",
-                            "-Command",
-                            &format!("Set-Clipboard -Path '{}'", escaped),
-                        ])
-                        .spawn();
-                }
-                #[cfg(not(target_os = "windows"))]
-                let _ = zip_path;
-                ui.set_status_message(
-                    "Copied .zip file to clipboard — press Ctrl+V in chat to send!".into(),
-                );
+            let Some(zip_path) = &st.last_zip_path else {
+                set_status(&ui, "No generated .zip file to copy.", true);
+                return;
+            };
+            match copy_file_to_clipboard(zip_path) {
+                Ok(()) => set_status(
+                    &ui,
+                    "Copied .zip file to clipboard — press Ctrl+V in chat or Explorer to paste!",
+                    false,
+                ),
+                Err(err) => set_status(&ui, err, true),
             }
         });
     }
 
     {
+        let ui_weak = ui.as_weak();
+        ui.on_copy_text_path(move |text| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let raw = text.to_string();
+            match copy_text_to_clipboard(&raw) {
+                Ok(()) => set_status(&ui, format!("Copied: {}", raw), false),
+                Err(err) => set_status(&ui, err, true),
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_show_in_explorer(move |path_str| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let path = PathBuf::from(path_str.as_str());
+            match open_in_explorer(&path) {
+                Ok(opened) => set_status(&ui, format!("Opened in Explorer: {}", opened), false),
+                Err(err) => set_status(&ui, err, true),
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
         let state = Rc::clone(&state);
         ui.on_open_output_folder(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
             let st = state.borrow();
             if let Some(zip_path) = &st.last_zip_path {
-                #[cfg(target_os = "windows")]
-                {
-                    let _ = Command::new("explorer")
-                        .arg(format!("/select,{}", zip_path.display()))
-                        .spawn();
+                match open_in_explorer(zip_path) {
+                    Ok(opened) => set_status(&ui, format!("Opened in Explorer: {}", opened), false),
+                    Err(err) => set_status(&ui, err, true),
                 }
-                #[cfg(not(target_os = "windows"))]
-                let _ = zip_path;
             }
         });
     }
@@ -534,15 +744,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return };
             if let Some(target) = rfd::FileDialog::new().pick_folder() {
                 let mut st = state.borrow_mut();
-                if let Some(zip_path) = st.restore_zip_path.clone() {
-                    if let Ok((_m, entries)) = inspect_zip_for_restore(&zip_path, Some(&target)) {
-                        st.restore_checked = vec![true; entries.len()];
-                        st.restore_entries = entries;
-                    }
-                }
-                st.restore_target_dir = Some(target.clone());
-                ui.set_restore_target_text(target.display().to_string().into());
-                refresh_restore_model(&ui, &st);
+                set_restore_target_folder(&ui, &mut st, target);
             }
         });
     }
@@ -556,9 +758,11 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(flag) = st.restore_checked.get_mut(row as usize) {
                 *flag = !*flag;
             }
+            ui.set_restore_select_mode(0);
             refresh_restore_model(&ui, &st);
         });
     }
+
     {
         let ui_weak = ui.as_weak();
         let state = Rc::clone(&state);
@@ -569,6 +773,7 @@ fn main() -> Result<(), slint::PlatformError> {
             update_diff_preview(&ui, &st, row as usize);
         });
     }
+
     {
         let ui_weak = ui.as_weak();
         let state = Rc::clone(&state);
@@ -576,9 +781,21 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return };
             let mut st = state.borrow_mut();
             st.restore_checked.fill(val);
+            let total = st.restore_checked.len();
+            ui.set_restore_select_mode(if val { 1 } else { 4 });
             refresh_restore_model(&ui, &st);
+            set_status(
+                &ui,
+                if val {
+                    format!("Selected all {} file(s) for restore", total)
+                } else {
+                    "Cleared restore selection (0 files selected)".to_string()
+                },
+                false,
+            );
         });
     }
+
     {
         let ui_weak = ui.as_weak();
         let state = Rc::clone(&state);
@@ -586,8 +803,49 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(ui) = ui_weak.upgrade() else { return };
             let mut st = state.borrow_mut();
             let flags: Vec<bool> = st.restore_entries.iter().map(|e| !e.exists).collect();
+            let new_count = flags.iter().filter(|&&b| b).count();
+            let conflict_count = st.restore_entries.len().saturating_sub(new_count);
             st.restore_checked = flags;
+            ui.set_restore_select_mode(2);
             refresh_restore_model(&ui, &st);
+            set_status(
+                &ui,
+                if new_count > 0 {
+                    format!(
+                        "Selected {} new file(s) only (skipping {} existing)",
+                        new_count, conflict_count
+                    )
+                } else {
+                    format!(
+                        "No new files — all {} file(s) already exist at target",
+                        conflict_count
+                    )
+                },
+                new_count == 0,
+            );
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let state = Rc::clone(&state);
+        ui.on_select_conflicts_restore(move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut st = state.borrow_mut();
+            let flags: Vec<bool> = st.restore_entries.iter().map(|e| e.exists).collect();
+            let conflict_count = flags.iter().filter(|&&b| b).count();
+            st.restore_checked = flags;
+            ui.set_restore_select_mode(3);
+            refresh_restore_model(&ui, &st);
+            set_status(
+                &ui,
+                if conflict_count > 0 {
+                    format!("Selected {} existing (conflict) file(s)", conflict_count)
+                } else {
+                    "No conflicting files at target folder".to_string()
+                },
+                conflict_count == 0,
+            );
         });
     }
 
@@ -597,8 +855,12 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.on_run_restore(move || {
             let Some(ui) = ui_weak.upgrade() else { return };
             let st = state.borrow();
-            let (Some(zip_path), Some(target)) = (&st.restore_zip_path, &st.restore_target_dir)
-            else {
+            let Some(zip_path) = &st.restore_zip_path else {
+                set_status(&ui, "Choose or drop a .zip archive first.", true);
+                return;
+            };
+            let Some(target) = &st.restore_target_dir else {
+                set_status(&ui, "Choose or drop a restore target folder first.", true);
                 return;
             };
             let selected: Vec<String> = st
@@ -616,11 +878,14 @@ fn main() -> Result<(), slint::PlatformError> {
             let overwrite = ui.get_overwrite_existing();
             match restore_env_files(zip_path, target, &selected, overwrite) {
                 Ok(count) => {
-                    ui.set_status_message(
-                        format!("Restored {} .env file(s) into {}", count, target.display()).into(),
+                    let display = clean_display_path(target);
+                    set_status(
+                        &ui,
+                        format!("Restored {} .env file(s) into {}", count, display),
+                        false,
                     );
                 }
-                Err(err) => ui.set_status_message(err.into()),
+                Err(err) => set_status(&ui, err, true),
             }
         });
     }
